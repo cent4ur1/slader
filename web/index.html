@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Sladar</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar" aria-label="Radar controls">
+    <a class="brand" href="/" aria-label="Sladar home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="5.5"/><path d="M16 16 26 6"/><circle class="brand-dot" cx="19.9" cy="12.1" r="1.8"/></svg>
+      <span>Sladar</span>
+    </a>
+    <div class="map-heading">
+      <h1 id="map-name">Radar</h1>
+      <select id="map-select" aria-label="Map selection"><option value="">Auto</option></select>
+    </div>
+    <div class="topbar-actions">
+      <div id="status-pill" class="status-pill is-offline" role="status"><span class="status-dot"></span><span id="status-text">Connecting</span></div>
+      <div class="panel-switcher" role="group" aria-label="Radar side panel">
+        <button id="toggle-roster" class="panel-toggle" type="button" aria-label="Players" title="Players"
+          aria-controls="roster-panel" aria-expanded="false">
+          <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 5.2a3 3 0 0 1 0 5.6M17 13a4 4 0 0 1 4 4v2"/>
+          </svg>
+          <span class="panel-label">Players</span><span id="player-count" class="player-count">0</span>
+        </button>
+        <button id="toggle-settings" class="panel-toggle" type="button" aria-label="Settings" title="Settings"
+          aria-controls="settings" aria-expanded="false">
+          <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 6h5m4 0h7M4 12h9m4 0h3M4 18h2m4 0h10"/>
+            <circle cx="11" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>
+          </svg>
+          <span class="panel-label">Settings</span>
+        </button>
+        <button id="toggle-hosting" class="panel-toggle" type="button" aria-label="Hosting" title="Hosting"
+          aria-controls="hosting" aria-expanded="false" hidden>
+          <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/>
+            <path d="M8 7.5h.01M8 16.5h.01M12 7.5h4m-4 9h4"/>
+          </svg>
+          <span class="panel-label">Hosting</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section id="radar-shell" class="radar-shell" aria-label="Radar">
+      <div class="map-viewport">
+        <canvas id="radar" tabindex="0" role="img" aria-label="Interactive radar. Use arrow keys to pan, plus and minus to zoom, R to toggle rotation, and zero to fit the map."></canvas>
+        <div id="empty-state" class="empty-state">
+          <h2 id="empty-title">Connecting</h2>
+          <p id="empty-detail">Waiting for Sladar.</p>
+        </div>
+        <div class="map-controls" aria-label="Zoom controls">
+          <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+          <label class="zoom-control"><input id="zoom-range" aria-label="Zoom" type="range" min="1" max="4" step="0.1" value="1"><output id="zoom-value">1.0×</output></label>
+          <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+          <button id="zoom-fit" type="button">Fit</button>
+        </div>
+      </div>
+      <p id="diagnostic" class="diagnostic"></p>
+    </section>
+
+    <aside id="side-panel" class="side-panel" aria-labelledby="side-panel-title" hidden>
+      <div class="panel-heading">
+        <h2 id="side-panel-title"></h2>
+        <button id="close-panel" class="panel-close" type="button" aria-label="Close side panel" title="Close side panel">
+          <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div id="settings" class="drawer-content settings-panel" hidden>
+        <fieldset>
+          <legend>Layers</legend>
+          <div class="settings-grid">
+            <label><input id="show-enemies" type="checkbox" checked>Enemies</label>
+            <label><input id="show-teammates" type="checkbox" checked>Teammates</label>
+            <label><input id="show-cones" type="checkbox">View cones</label>
+            <label><input id="show-names" type="checkbox" checked>Names</label>
+            <label><input id="show-health" type="checkbox" checked>Health</label>
+            <label><input id="show-armor" type="checkbox" checked>Armor</label>
+            <label><input id="show-weapons" type="checkbox">Weapons</label>
+            <label><input id="show-spotted" type="checkbox" checked>Spotted</label>
+            <label><input id="show-grenades" type="checkbox" checked>Grenades</label>
+            <label><input id="show-equipment" type="checkbox" checked>Dropped equipment</label>
+            <label><input id="show-bomb" type="checkbox" checked>C4</label>
+          </div>
+          <p class="hint">View cones show facing direction only.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Camera</legend>
+          <label><input id="rotate-map" type="checkbox">Rotate with local player</label>
+          <label><input id="follow-local" type="checkbox">Center on local player</label>
+          <label class="range-row" for="max-range"><span>Maximum range <output id="range-value">Unlimited</output></span><input id="max-range" type="range" min="0" max="500" step="10" value="0"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Display</legend>
+          <label class="select-row" for="density">Density <select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
+          <label><input id="high-contrast" type="checkbox">High contrast</label>
+          <label><input id="reduce-motion" type="checkbox">Reduce motion</label>
+        </fieldset>
+        <fieldset>
+          <legend>Marker colors</legend>
+          <label><input id="competitive-colors" type="checkbox">Competitive teammate colors</label>
+          <div class="settings-grid color-grid">
+            <label>Local<input id="color-local" type="color" value="#63edc1"></label>
+            <label>Teammates<input id="color-team" type="color" value="#61c7e8"></label>
+            <label>Enemies<input id="color-enemy" type="color" value="#ef7379"></label>
+            <label>Dead players<input id="color-dead" type="color" value="#73838a"></label>
+            <label>Unknown team<input id="color-unknown" type="color" value="#b5c2cc"></label>
+            <label>Equipment<input id="color-item" type="color" value="#f0b56b"></label>
+          </div>
+        </fieldset>
+        <button id="reset-settings" class="reset-button" type="button">Reset settings</button>
+      </div>
+      <div id="hosting" class="drawer-content settings-panel" hidden>
+        <fieldset id="network-settings" hidden>
+          <legend>Local network</legend>
+          <label><input id="network-enabled" type="checkbox" role="switch" disabled>Share on the network</label>
+          <div id="network-password-entry" hidden>
+            <label for="network-password">Password (optional)</label>
+            <input id="network-password" type="password" maxlength="128" autocomplete="off"
+              aria-describedby="network-password-hint">
+            <p id="network-password-hint" class="hint">Leave blank to generate a password, or enter 16–128 printable ASCII characters without spaces.</p>
+          </div>
+          <div id="network-details" hidden>
+            <ul id="network-addresses" class="network-addresses" aria-label="Radar addresses"></ul>
+            <p class="hint">Open an address on another device and sign in as <strong>sladar</strong>.</p>
+            <p id="network-generated" class="network-generated" hidden>Generated password <code id="network-key"></code></p>
+            <p class="hint">Use a trusted network. The connection uses plain HTTP.</p>
+          </div>
+          <p id="network-status" class="hint" role="status"></p>
+        </fieldset>
+        <fieldset id="funnel-settings">
+          <legend>Tailscale Funnel</legend>
+          <p class="hint">Share a public HTTPS link. Viewers sign in with the password below.</p>
+          <div id="funnel-password-entry" hidden>
+            <label for="funnel-password">Viewer password (optional)</label>
+            <input id="funnel-password" type="password" maxlength="128" autocomplete="off"
+              aria-describedby="funnel-password-hint">
+            <p id="funnel-password-hint" class="hint">Leave blank to generate a password, or enter 16–128 printable ASCII characters without spaces.</p>
+          </div>
+          <button id="funnel-enabled" class="hosting-action" type="button" disabled>Start Funnel</button>
+          <div id="funnel-details" hidden>
+            <ul id="funnel-addresses" class="network-addresses" aria-label="Public radar address"></ul>
+            <p class="hint">Sign in as <strong>sladar</strong>.</p>
+            <p id="funnel-generated" class="network-generated" hidden>Generated password <code id="funnel-key"></code></p>
+          </div>
+          <p id="funnel-status" class="hint" role="status"></p>
+        </fieldset>
+      </div>
+      <div id="roster-panel" class="drawer-content" hidden>
+        <section class="roster-section">
+          <input id="roster-search" type="search" aria-label="Search players or weapons" placeholder="Search players" autocomplete="off">
+          <div class="filters">
+            <select id="team-filter" aria-label="Filter by team"><option value="all">All teams</option><option value="enemy">Enemies</option><option value="team">Teammates</option></select>
+            <select id="sort-by" aria-label="Sort players"><option value="name">Name</option><option value="health">Health</option><option value="team">Team</option></select>
+          </div>
+          <ul id="roster" class="roster" aria-label="Detected players"><li class="roster-empty">Waiting for players</li></ul>
+        </section>
+
+        <section id="inspector" class="inspector" aria-label="Selected player details" hidden>
+          <div class="inspector-heading">
+            <h2 id="detail-name" tabindex="-1"></h2>
+            <button id="clear-player" type="button" aria-label="Clear player selection">×</button>
+          </div>
+          <p id="detail-state" class="detail-state"></p>
+          <dl class="detail-grid">
+            <div><dt>Team</dt><dd id="detail-team">—</dd></div>
+            <div><dt>Health</dt><dd id="detail-health">—</dd></div>
+            <div><dt>Armor</dt><dd id="detail-armor">—</dd></div>
+            <div><dt>Weapon</dt><dd id="detail-weapon">—</dd></div>
+            <div class="detail-wide"><dt>Position</dt><dd id="detail-position">—</dd></div>
+          </dl>
+        </section>
+      </div>
+    </aside>
+  </main>
+</body>
+</html>
