@@ -1,5 +1,7 @@
 # sladar
 
+Original author Cazz: <fhttps://www.youtube.com/@cazz>
+
 ![Linux · C++20 · GPL-3.0](docs/images/project-badges.svg)
 
 Sladar is a read-only Counter-Strike 2 radar for x86-64 Linux. It shows player positions, equipment, grenades, and C4 in your browser with a roster, player inspector, and interactive map controls.
