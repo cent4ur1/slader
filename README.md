@@ -26,6 +26,10 @@ On a touchscreen, drag with one finger to pan. Move two fingers together to pan,
 
 **Settings → Layers** controls grenade markers, dropped equipment, and C4 independently. Grenades use type-specific markers and deployed smoke uses a translucent gray circle around its reported location. The circle is an estimate of the smoke's footprint. Dropped weapons, grenade pickups, and supported gear such as defuse kits have labeled diamond markers.
 
+**Settings → Camera → First-person boxes** replaces the top-down map with boxes projected from the local player's reported eye position and angles. The view assumes a 90° horizontal field of view, standing eye and body heights, and draws every eligible player through map geometry. It is a projection of known positions, not a visibility check, and it needs the local player's eye angles.
+
+**Settings → Display → Transparent background** removes the page, map, panel, and control backgrounds so the canvas can be overlaid on other windows or captured as a browser source.
+
 **Settings → Marker colors** saves your palette in the browser. Turn on **Competitive teammate colors** to use CS2's assigned colors for living teammates when available. Your teammate color applies when no assignment is available. The local player, enemies, and dead players keep their own settings.
 
 Sladar starts on loopback with sharing off. Open **Hosting** on the local page to share over your local network or publish a password-protected HTTPS link with Tailscale Funnel. Enter your own password or leave the field blank to generate one for the session.
