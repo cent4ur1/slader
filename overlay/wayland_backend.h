@@ -15,10 +15,13 @@ inline constexpr int layer_shell_edge_bottom = 3;
 inline constexpr int layer_shell_keyboard_none = 0;
 inline constexpr int layer_shell_keyboard_on_demand = 2;
 
-inline void wayland_layer_apply_geometry(const runtime_libs& libs, void* window, bool fullscreen,
+inline void wayland_layer_apply_geometry(const runtime_libs& libs, void* window, void* monitor, bool fullscreen,
                                          const geometry_spec& geom) {
     if (!window || !libs.gtk_layer_set_anchor || !libs.gtk_layer_set_margin || !libs.gtk_layer_set_exclusive_zone) {
         return;
+    }
+    if (monitor && libs.gtk_layer_set_monitor) {
+        libs.gtk_layer_set_monitor(window, monitor);
     }
     if (fullscreen) {
         libs.gtk_layer_set_anchor(window, layer_shell_edge_left, 1);
@@ -62,15 +65,12 @@ inline void wayland_layer_set_interactive(const runtime_libs& libs, void* window
 
 // Must be called BEFORE gtk_widget_realize(window).
 inline void wayland_layer_init_window(const runtime_libs& libs, void* window, void* monitor, bool fullscreen,
-                                      const geometry_spec& geom, bool click_through) {
+                                      const geometry_spec& geom, bool interactive) {
     libs.gtk_layer_init_for_window(window);
     libs.gtk_layer_set_layer(window, layer_shell_layer_overlay);
     libs.gtk_layer_set_namespace(window, "sladar-overlay");
-    if (monitor) {
-        libs.gtk_layer_set_monitor(window, monitor);
-    }
-    wayland_layer_apply_geometry(libs, window, fullscreen, geom);
-    wayland_layer_set_interactive(libs, window, !click_through);
+    wayland_layer_apply_geometry(libs, window, monitor, fullscreen, geom);
+    wayland_layer_set_interactive(libs, window, interactive);
 }
 
 }  // namespace sladar::overlay

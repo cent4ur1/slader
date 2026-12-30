@@ -45,42 +45,6 @@ struct GError {
     char* message;
 };
 
-struct GdkEventButton {
-    int type;
-    void* window;
-    std::int8_t send_event;
-    std::uint32_t time;
-    double x;
-    double y;
-    double* axes;
-    unsigned int state;
-    unsigned int button;
-    void* device;
-    double x_root;
-    double y_root;
-};
-static_assert(sizeof(GdkEventButton) == 80, "GdkEventButton must match 64-bit GTK3 ABI");
-static_assert(offsetof(GdkEventButton, time) == 20 && offsetof(GdkEventButton, x) == 24 &&
-              offsetof(GdkEventButton, button) == 52 && offsetof(GdkEventButton, x_root) == 64);
-
-struct GdkEventMotion {
-    int type;
-    void* window;
-    std::int8_t send_event;
-    std::uint32_t time;
-    double x;
-    double y;
-    double* axes;
-    unsigned int state;
-    std::int16_t is_hint;
-    void* device;
-    double x_root;
-    double y_root;
-};
-static_assert(sizeof(GdkEventMotion) == 80, "GdkEventMotion must match 64-bit GTK3 ABI");
-static_assert(offsetof(GdkEventMotion, time) == 20 && offsetof(GdkEventMotion, x) == 24 &&
-              offsetof(GdkEventMotion, state) == 48 && offsetof(GdkEventMotion, x_root) == 64);
-
 struct GdkEventKey {
     int type;
     void* window;
@@ -158,7 +122,6 @@ static_assert(sizeof(x_event_buffer) >= 192, "XEvent buffer must hold 24 longs o
 // Dynamic runtime library bindings resolved via dlopen/dlsym so a single binary
 // builds without -dev headers and runs across Debian/Ubuntu/Mint, Arch, and Fedora.
 struct runtime_libs {
-    // Handles (kept open for process lifetime; GTK/WebKit register atexit/GType state).
     void* layer_shell_handle{nullptr};
     void* glib_handle{nullptr};
     void* gobject_handle{nullptr};
@@ -181,7 +144,6 @@ struct runtime_libs {
     // GObject (libgobject-2.0.so.0)
     unsigned long (*g_signal_connect_data)(void*, const char*, GCallback, void*, void (*)(void*, void*), int){nullptr};
     int (*g_type_check_instance_is_a)(void*, GType){nullptr};
-    void (*g_object_unref)(void*){nullptr};
 
     // Cairo (libcairo.so.2)
     void (*cairo_save)(void*){nullptr};
@@ -204,8 +166,8 @@ struct runtime_libs {
     int (*gdk_screen_get_height)(void*){nullptr};
     void* (*gdk_screen_get_rgba_visual)(void*){nullptr};
     void (*gdk_window_input_shape_combine_region)(void*, const void*, int, int){nullptr};
-    void* (*gdk_cursor_new_from_name)(void*, const char*){nullptr};
-    void (*gdk_window_set_cursor)(void*, void*){nullptr};
+    unsigned int (*gdk_keyval_from_name)(const char*){nullptr};
+    unsigned int (*gdk_keyval_to_lower)(unsigned int){nullptr};
     // Optional backend-specific GDK3 symbols
     GType (*gdk_wayland_display_get_type)(){nullptr};
     GType (*gdk_x11_display_get_type)(){nullptr};
@@ -223,52 +185,26 @@ struct runtime_libs {
     void (*gtk_window_set_default_size)(void*, int, int){nullptr};
     void (*gtk_window_resize)(void*, int, int){nullptr};
     void (*gtk_window_move)(void*, int, int){nullptr};
-    void (*gtk_window_get_size)(void*, int*, int*){nullptr};
-    void (*gtk_window_get_position)(void*, int*, int*){nullptr};
     void (*gtk_window_set_keep_above)(void*, int){nullptr};
     void (*gtk_window_stick)(void*){nullptr};
     void (*gtk_window_set_skip_taskbar_hint)(void*, int){nullptr};
     void (*gtk_window_set_skip_pager_hint)(void*, int){nullptr};
     void (*gtk_window_set_accept_focus)(void*, int){nullptr};
     void (*gtk_window_set_focus_on_map)(void*, int){nullptr};
-    void (*gtk_window_set_type_hint)(void*, int){nullptr};
     void (*gtk_window_fullscreen)(void*){nullptr};
     void (*gtk_window_fullscreen_on_monitor)(void*, void*, int){nullptr};
-    void (*gtk_window_unfullscreen)(void*){nullptr};
     void (*gtk_window_present)(void*){nullptr};
-    void (*gtk_window_begin_move_drag)(void*, int, int, int, std::uint32_t){nullptr};
-    void (*gtk_window_begin_resize_drag)(void*, int, int, int, int, std::uint32_t){nullptr};
-    void* (*gtk_overlay_new)(){nullptr};
-    void (*gtk_overlay_add_overlay)(void*, void*){nullptr};
-    void* (*gtk_box_new)(int, int){nullptr};
-    void (*gtk_box_pack_start)(void*, void*, int, int, unsigned int){nullptr};
-    void* (*gtk_event_box_new)(){nullptr};
-    void* (*gtk_label_new)(const char*){nullptr};
-    void* (*gtk_button_new_with_label)(const char*){nullptr};
-    void (*gtk_button_set_label)(void*, const char*){nullptr};
     void (*gtk_widget_set_app_paintable)(void*, int){nullptr};
     void* (*gtk_widget_get_screen)(void*){nullptr};
     void (*gtk_widget_set_visual)(void*, void*){nullptr};
     void (*gtk_widget_realize)(void*){nullptr};
     void* (*gtk_widget_get_window)(void*){nullptr};
-    void (*gtk_widget_show)(void*){nullptr};
     void (*gtk_widget_show_all)(void*){nullptr};
-    void (*gtk_widget_hide)(void*){nullptr};
     void (*gtk_widget_destroy)(void*){nullptr};
-    void (*gtk_widget_set_halign)(void*, int){nullptr};
-    void (*gtk_widget_set_valign)(void*, int){nullptr};
-    void (*gtk_widget_set_margin_bottom)(void*, int){nullptr};
     void (*gtk_widget_set_size_request)(void*, int, int){nullptr};
-    int (*gtk_widget_get_allocated_width)(void*){nullptr};
-    int (*gtk_widget_get_allocated_height)(void*){nullptr};
     void (*gtk_widget_add_events)(void*, int){nullptr};
-    void (*gtk_widget_set_tooltip_text)(void*, const char*){nullptr};
+    void (*gtk_widget_queue_draw)(void*){nullptr};
     void (*gtk_widget_input_shape_combine_region)(void*, const void*){nullptr};
-    void* (*gtk_widget_get_style_context)(void*){nullptr};
-    void (*gtk_style_context_add_class)(void*, const char*){nullptr};
-    void (*gtk_style_context_add_provider_for_screen)(void*, void*, unsigned int){nullptr};
-    void* (*gtk_css_provider_new)(){nullptr};
-    int (*gtk_css_provider_load_from_data)(void*, const char*, std::ptrdiff_t, GError**){nullptr};
     void (*gtk_main)(){nullptr};
     void (*gtk_main_quit)(){nullptr};
 
@@ -291,13 +227,13 @@ struct runtime_libs {
     void* (*webkit_web_context_get_default)(){nullptr};
     void (*webkit_web_context_set_cache_model)(void*, int){nullptr};
     void (*webkit_web_context_set_process_model)(void*, int){nullptr};
-    void (*webkit_web_context_set_favicon_database_directory)(void*, const char*){nullptr};
     void* (*webkit_web_context_get_website_data_manager)(void*){nullptr};
     void (*webkit_website_data_manager_set_memory_pressure_settings)(void*, void*){nullptr};
     void* (*webkit_memory_pressure_settings_new)(){nullptr};
     void (*webkit_memory_pressure_settings_set_memory_limit)(void*, unsigned int){nullptr};
     void (*webkit_memory_pressure_settings_free)(void*){nullptr};
     void* (*webkit_web_view_get_settings)(void*){nullptr};
+    void (*webkit_settings_set_enable_html5_local_storage)(void*, int){nullptr};
     void (*webkit_settings_set_enable_page_cache)(void*, int){nullptr};
     void (*webkit_settings_set_enable_offline_web_application_cache)(void*, int){nullptr};
     void (*webkit_settings_set_enable_html5_database)(void*, int){nullptr};
@@ -313,7 +249,6 @@ struct runtime_libs {
     void (*webkit_settings_set_enable_developer_extras)(void*, int){nullptr};
     void (*webkit_settings_set_enable_write_console_messages_to_stdout)(void*, int){nullptr};
     void (*webkit_settings_set_enable_back_forward_navigation_gestures)(void*, int){nullptr};
-    void (*webkit_settings_set_enable_site_specific_quirks)(void*, int){nullptr};
     void (*webkit_settings_set_enable_java)(void*, int){nullptr};
     void (*webkit_settings_set_enable_plugins)(void*, int){nullptr};
 
@@ -390,8 +325,8 @@ struct runtime_libs {
     // Must be called BEFORE opening GTK/GDK/Wayland so gtk-layer-shell's Wayland proxy shim registers first.
     void preload_optional_backends(backend_preference pref) {
         if (pref != backend_preference::x11) {
-            layer_shell_handle = open_first({"libgtk-layer-shell.so.0", "libgtk-layer-shell.so"},
-                                            RTLD_LAZY | RTLD_GLOBAL);
+            layer_shell_handle =
+                open_first({"libgtk-layer-shell.so.0", "libgtk-layer-shell.so"}, RTLD_LAZY | RTLD_GLOBAL);
         }
         if (pref != backend_preference::wayland) {
             x11_handle = open_first({"libX11.so.6", "libX11.so"}, RTLD_LAZY | RTLD_GLOBAL);
@@ -442,7 +377,6 @@ struct runtime_libs {
 
         ok = ok && require_sym(gobject_handle, "g_signal_connect_data", g_signal_connect_data, error);
         ok = ok && require_sym(gobject_handle, "g_type_check_instance_is_a", g_type_check_instance_is_a, error);
-        ok = ok && require_sym(gobject_handle, "g_object_unref", g_object_unref, error);
 
         ok = ok && require_sym(cairo_handle, "cairo_save", cairo_save, error);
         ok = ok && require_sym(cairo_handle, "cairo_restore", cairo_restore, error);
@@ -464,8 +398,8 @@ struct runtime_libs {
         ok = ok && require_sym(gdk_handle, "gdk_screen_get_rgba_visual", gdk_screen_get_rgba_visual, error);
         ok = ok && require_sym(gdk_handle, "gdk_window_input_shape_combine_region",
                                gdk_window_input_shape_combine_region, error);
-        ok = ok && require_sym(gdk_handle, "gdk_cursor_new_from_name", gdk_cursor_new_from_name, error);
-        ok = ok && require_sym(gdk_handle, "gdk_window_set_cursor", gdk_window_set_cursor, error);
+        ok = ok && require_sym(gdk_handle, "gdk_keyval_from_name", gdk_keyval_from_name, error);
+        ok = ok && require_sym(gdk_handle, "gdk_keyval_to_lower", gdk_keyval_to_lower, error);
 
         load_sym(gdk_handle, "gdk_wayland_display_get_type", gdk_wayland_display_get_type);
         load_sym(gdk_handle, "gdk_x11_display_get_type", gdk_x11_display_get_type);
@@ -482,54 +416,27 @@ struct runtime_libs {
         ok = ok && require_sym(gtk_handle, "gtk_window_set_default_size", gtk_window_set_default_size, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_resize", gtk_window_resize, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_move", gtk_window_move, error);
-        ok = ok && require_sym(gtk_handle, "gtk_window_get_size", gtk_window_get_size, error);
-        ok = ok && require_sym(gtk_handle, "gtk_window_get_position", gtk_window_get_position, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_set_keep_above", gtk_window_set_keep_above, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_stick", gtk_window_stick, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_set_skip_taskbar_hint", gtk_window_set_skip_taskbar_hint, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_set_skip_pager_hint", gtk_window_set_skip_pager_hint, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_set_accept_focus", gtk_window_set_accept_focus, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_set_focus_on_map", gtk_window_set_focus_on_map, error);
-        ok = ok && require_sym(gtk_handle, "gtk_window_set_type_hint", gtk_window_set_type_hint, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_fullscreen", gtk_window_fullscreen, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_fullscreen_on_monitor", gtk_window_fullscreen_on_monitor, error);
-        ok = ok && require_sym(gtk_handle, "gtk_window_unfullscreen", gtk_window_unfullscreen, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_present", gtk_window_present, error);
-        ok = ok && require_sym(gtk_handle, "gtk_window_begin_move_drag", gtk_window_begin_move_drag, error);
-        ok = ok && require_sym(gtk_handle, "gtk_window_begin_resize_drag", gtk_window_begin_resize_drag, error);
-        ok = ok && require_sym(gtk_handle, "gtk_overlay_new", gtk_overlay_new, error);
-        ok = ok && require_sym(gtk_handle, "gtk_overlay_add_overlay", gtk_overlay_add_overlay, error);
-        ok = ok && require_sym(gtk_handle, "gtk_box_new", gtk_box_new, error);
-        ok = ok && require_sym(gtk_handle, "gtk_box_pack_start", gtk_box_pack_start, error);
-        ok = ok && require_sym(gtk_handle, "gtk_event_box_new", gtk_event_box_new, error);
-        ok = ok && require_sym(gtk_handle, "gtk_label_new", gtk_label_new, error);
-        ok = ok && require_sym(gtk_handle, "gtk_button_new_with_label", gtk_button_new_with_label, error);
-        ok = ok && require_sym(gtk_handle, "gtk_button_set_label", gtk_button_set_label, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_app_paintable", gtk_widget_set_app_paintable, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_get_screen", gtk_widget_get_screen, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_visual", gtk_widget_set_visual, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_realize", gtk_widget_realize, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_get_window", gtk_widget_get_window, error);
-        ok = ok && require_sym(gtk_handle, "gtk_widget_show", gtk_widget_show, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_show_all", gtk_widget_show_all, error);
-        ok = ok && require_sym(gtk_handle, "gtk_widget_hide", gtk_widget_hide, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_destroy", gtk_widget_destroy, error);
-        ok = ok && require_sym(gtk_handle, "gtk_widget_set_halign", gtk_widget_set_halign, error);
-        ok = ok && require_sym(gtk_handle, "gtk_widget_set_valign", gtk_widget_set_valign, error);
-        ok = ok && require_sym(gtk_handle, "gtk_widget_set_margin_bottom", gtk_widget_set_margin_bottom, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_size_request", gtk_widget_set_size_request, error);
-        ok = ok && require_sym(gtk_handle, "gtk_widget_get_allocated_width", gtk_widget_get_allocated_width, error);
-        ok = ok && require_sym(gtk_handle, "gtk_widget_get_allocated_height", gtk_widget_get_allocated_height, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_add_events", gtk_widget_add_events, error);
-        ok = ok && require_sym(gtk_handle, "gtk_widget_set_tooltip_text", gtk_widget_set_tooltip_text, error);
+        ok = ok && require_sym(gtk_handle, "gtk_widget_queue_draw", gtk_widget_queue_draw, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_input_shape_combine_region",
                                gtk_widget_input_shape_combine_region, error);
-        ok = ok && require_sym(gtk_handle, "gtk_widget_get_style_context", gtk_widget_get_style_context, error);
-        ok = ok && require_sym(gtk_handle, "gtk_style_context_add_class", gtk_style_context_add_class, error);
-        ok = ok && require_sym(gtk_handle, "gtk_style_context_add_provider_for_screen",
-                               gtk_style_context_add_provider_for_screen, error);
-        ok = ok && require_sym(gtk_handle, "gtk_css_provider_new", gtk_css_provider_new, error);
-        ok = ok && require_sym(gtk_handle, "gtk_css_provider_load_from_data", gtk_css_provider_load_from_data, error);
         ok = ok && require_sym(gtk_handle, "gtk_main", gtk_main, error);
         ok = ok && require_sym(gtk_handle, "gtk_main_quit", gtk_main_quit, error);
 
@@ -560,8 +467,6 @@ struct runtime_libs {
         load_sym(webkit_handle, "webkit_web_context_get_default", webkit_web_context_get_default);
         load_sym(webkit_handle, "webkit_web_context_set_cache_model", webkit_web_context_set_cache_model);
         load_sym(webkit_handle, "webkit_web_context_set_process_model", webkit_web_context_set_process_model);
-        load_sym(webkit_handle, "webkit_web_context_set_favicon_database_directory",
-                 webkit_web_context_set_favicon_database_directory);
         load_sym(webkit_handle, "webkit_web_context_get_website_data_manager",
                  webkit_web_context_get_website_data_manager);
         load_sym(webkit_handle, "webkit_website_data_manager_set_memory_pressure_settings",
@@ -571,6 +476,8 @@ struct runtime_libs {
                  webkit_memory_pressure_settings_set_memory_limit);
         load_sym(webkit_handle, "webkit_memory_pressure_settings_free", webkit_memory_pressure_settings_free);
         load_sym(webkit_handle, "webkit_web_view_get_settings", webkit_web_view_get_settings);
+        load_sym(webkit_handle, "webkit_settings_set_enable_html5_local_storage",
+                 webkit_settings_set_enable_html5_local_storage);
         load_sym(webkit_handle, "webkit_settings_set_enable_page_cache", webkit_settings_set_enable_page_cache);
         load_sym(webkit_handle, "webkit_settings_set_enable_offline_web_application_cache",
                  webkit_settings_set_enable_offline_web_application_cache);
@@ -593,8 +500,6 @@ struct runtime_libs {
                  webkit_settings_set_enable_write_console_messages_to_stdout);
         load_sym(webkit_handle, "webkit_settings_set_enable_back_forward_navigation_gestures",
                  webkit_settings_set_enable_back_forward_navigation_gestures);
-        load_sym(webkit_handle, "webkit_settings_set_enable_site_specific_quirks",
-                 webkit_settings_set_enable_site_specific_quirks);
         load_sym(webkit_handle, "webkit_settings_set_enable_java", webkit_settings_set_enable_java);
         load_sym(webkit_handle, "webkit_settings_set_enable_plugins", webkit_settings_set_enable_plugins);
 

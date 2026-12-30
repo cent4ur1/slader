@@ -112,11 +112,10 @@ void test_cli_arguments() {
         bool help = false;
         check(parse_args({"sladar-overlay"}, options, error, help), "default args succeed");
         check(!help && options.url == default_url && options.backend == backend_preference::auto_detect &&
-                  options.command == remote_command::none && !options.windowed && !options.decorated &&
-                  !options.geometry && !options.monitor && options.click_through && !options.hide_controls &&
-                  options.memory_limit_mb == default_memory_limit_mb && !options.socket_path.empty() &&
+                  options.command == remote_command::none && !options.ui_visible && !options.geometry &&
+                  !options.monitor && options.memory_limit_mb == 0 && !options.socket_path.empty() &&
                   options.hotkey.label == default_hotkey,
-              "default option values");
+              "default option values: UI hidden + click-through on + monitor resolution");
     }
     {
         overlay_options options;
@@ -129,31 +128,43 @@ void test_cli_arguments() {
         std::string error;
         bool help = false;
         check(parse_args({"sladar-overlay", "--port", "9100", "--backend", "wayland", "--geometry",
-                          "1200x700+100+50", "--decorated", "--no-click-through", "--hide-controls",
-                          "--memory-limit-mb", "192", "--hotkey", "Ctrl+Shift+R", "--socket", "/tmp/test.sock"},
+                          "1200x700+100+50", "--show-ui", "--memory-limit-mb", "384", "--hotkey", "Ctrl+Shift+R",
+                          "--socket", "/tmp/test.sock"},
                          options, error, help),
               "valid combined startup flags succeed");
         check(options.url == "http://127.0.0.1:9100/" && options.backend == backend_preference::wayland &&
-                  options.windowed && options.decorated && options.geometry == geometry_spec{1200, 700, 100, 50} &&
-                  !options.click_through && options.hide_controls && options.memory_limit_mb == 192 &&
-                  options.socket_path == "/tmp/test.sock" && options.hotkey.label == "Ctrl+Shift+R",
+                  options.geometry == geometry_spec{1200, 700, 100, 50} && options.ui_visible &&
+                  options.memory_limit_mb == 384 && options.socket_path == "/tmp/test.sock" &&
+                  options.hotkey.label == "Ctrl+Shift+R",
               "valid combined startup flags populate options");
     }
     {
         overlay_options options;
         std::string error;
         bool help = false;
+        check(parse_args({"sladar-overlay", "--no-click-through", "--monitor", "1"}, options, error, help) &&
+                  options.ui_visible && options.monitor == 1,
+              "--no-click-through starts with UI visible on selected monitor");
+    }
+    {
+        overlay_options options;
+        std::string error;
+        bool help = false;
         check(parse_args({"sladar-overlay", "--socket", "/tmp/a.sock", "--toggle"}, options, error, help) &&
-                  options.command == remote_command::toggle_click_through && options.socket_path == "/tmp/a.sock",
+                  options.command == remote_command::toggle_ui && options.socket_path == "/tmp/a.sock",
               "remote --toggle with --socket succeeds");
     }
     {
         overlay_options options;
         std::string error;
         bool help = false;
-        check(parse_args({"sladar-overlay", "--windowed", "--monitor", "1"}, options, error, help) &&
-                  options.windowed && options.monitor == 1,
-              "valid --windowed with --monitor");
+        check(parse_args({"sladar-overlay", "--hide-ui"}, options, error, help) &&
+                  options.command == remote_command::hide_ui,
+              "remote --hide-ui parses cleanly");
+        options = overlay_options{};
+        check(parse_args({"sladar-overlay", "--show-ui-now"}, options, error, help) &&
+                  options.command == remote_command::show_ui,
+              "remote --show-ui-now parses cleanly");
     }
     {
         overlay_options options;
@@ -176,43 +187,6 @@ void test_cli_arguments() {
     }
 }
 
-void test_resize_math() {
-    using namespace sladar::overlay;
-
-    check(hit_test_resize_edge(2, 2, 800, 600) == resize_edge::north_west, "hit test NW corner");
-    check(hit_test_resize_edge(400, 2, 800, 600) == resize_edge::north, "hit test N edge");
-    check(hit_test_resize_edge(796, 3, 800, 600) == resize_edge::north_east, "hit test NE corner");
-    check(hit_test_resize_edge(3, 300, 800, 600) == resize_edge::west, "hit test W edge");
-    check(hit_test_resize_edge(795, 300, 800, 600) == resize_edge::east, "hit test E edge");
-    check(hit_test_resize_edge(4, 595, 800, 600) == resize_edge::south_west, "hit test SW corner");
-    check(hit_test_resize_edge(400, 596, 800, 600) == resize_edge::south, "hit test S edge");
-    check(hit_test_resize_edge(796, 596, 800, 600) == resize_edge::south_east, "hit test SE corner");
-    check(hit_test_resize_edge(400, 300, 800, 600) == resize_edge::none, "hit test interior returns none");
-
-    // Layer-shell drag move: moving pointer +40,+25 shifts margin and self-stabilizes after compositor commit.
-    geometry_spec cur{800, 600, 100, 100};
-    layer_drag_state move_drag{true, true, resize_edge::none, 20.0, 15.0, 0.0, 0.0};
-    cur = apply_layer_drag(cur, move_drag, 60.0, 40.0, 1920, 1080);
-    check(cur == geometry_spec{800, 600, 140, 125}, "layer move shifts x/y by pointer delta");
-    // After compositor shifts surface origin by (+40,+25), stationary pointer reports local (20,15) again.
-    cur = apply_layer_drag(cur, move_drag, 20.0, 15.0, 1920, 1080);
-    check(cur == geometry_spec{800, 600, 140, 125}, "layer move stabilizes with zero drift after commit");
-
-    // Layer-shell SE resize & clamping to minimum size.
-    geometry_spec box{600, 400, 100, 100};
-    layer_drag_state se_drag{true, false, resize_edge::south_east, 598.0, 398.0, 2.0, 2.0};
-    box = apply_layer_drag(box, se_drag, 700.0, 500.0, 1920, 1080);
-    check(box == geometry_spec{702, 502, 100, 100}, "layer SE resize grows width and height");
-    box = apply_layer_drag(box, se_drag, 50.0, 50.0, 1920, 1080);
-    check(box == geometry_spec{min_window_width, min_window_height, 100, 100}, "layer SE resize clamps to min size");
-
-    // Layer-shell NW resize shifts x/y while anchoring opposite SE corner.
-    geometry_spec nw_box{600, 400, 200, 150};
-    layer_drag_state nw_drag{true, false, resize_edge::north_west, 2.0, 2.0, 598.0, 398.0};
-    nw_box = apply_layer_drag(nw_box, nw_drag, 52.0, 32.0, 1920, 1080);
-    check(nw_box == geometry_spec{550, 370, 250, 180}, "layer NW resize shrinks while keeping SE corner anchored");
-}
-
 void test_ipc_roundtrip() {
     using namespace sladar::overlay;
     const std::string sock =
@@ -224,26 +198,29 @@ void test_ipc_roundtrip() {
     struct stat st{};
     check(stat(sock.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600, "control socket has 0600 owner-only mode");
 
-    // Second server on same path must not hijack an active listener.
     control_server duplicate;
     std::string dup_error;
     check(!duplicate.start(sock, dup_error), "duplicate control_server refuses to hijack active socket");
 
-    // Send a remote command from a client thread and accept on server.
     bool client_ok = false;
     std::string client_error;
     std::thread client([&] {
-        client_ok = send_remote_command(sock, remote_command::toggle_click_through, client_error);
+        client_ok = send_remote_command(sock, remote_command::toggle_ui, client_error);
     });
 
     remote_command received = remote_command::none;
     for (int attempt = 0; attempt < 50 && received == remote_command::none; ++attempt) {
-        if (!server.accept_one(received)) {
+        remote_command cmd = remote_command::none;
+        if (server.accept_one(cmd)) {
+            if (cmd != remote_command::none) {
+                received = cmd;
+            }
+        } else {
             usleep(5000);
         }
     }
     client.join();
-    check(client_ok && received == remote_command::toggle_click_through, "IPC round-trip delivers toggle command");
+    check(client_ok && received == remote_command::toggle_ui, "IPC round-trip delivers toggle command");
 
     server.stop();
     check(stat(sock.c_str(), &st) != 0, "control_server unlinks socket on stop");
@@ -253,7 +230,7 @@ void test_escaping() {
     using namespace sladar::overlay;
     check(escape_html("<a&b>\"'c") == "&lt;a&amp;b&gt;&quot;&#39;c", "escape_html escapes HTML metacharacters");
     check(escape_js_string("Alt+'S'\\<x>\n") == "Alt+\\'S\\'\\\\\\u003cx\\u003e\\n",
-          "escape_js_string escapes JS delimiters and angle brackets");
+          "escape_js_string escapes JS string delimiters and angle brackets");
 }
 
 }  // namespace
@@ -263,7 +240,6 @@ int main() {
     test_urls();
     test_hotkeys();
     test_cli_arguments();
-    test_resize_math();
     test_ipc_roundtrip();
     test_escaping();
     if (failures != 0) {
