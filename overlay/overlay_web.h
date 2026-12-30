@@ -350,15 +350,17 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     }
 
     if (config.box.showHealthbar) {
-      const barTop = bottom + 4;
-      const barH = 4;
+      const barW = 4;
+      const barLeft = left - barW - 4;
       const hp = Math.max(0, Math.min(100, Number(player.health) || 0));
       const barAlpha = config.box.healthbarCopyBox ? boxAlpha : 1.0;
-      ctx.fillStyle = `rgba(0,0,0,${(0.72 * barAlpha).toFixed(3)})`;
-      ctx.fillRect(left, barTop, w, barH);
+      ctx.fillStyle = `rgba(0,0,0,${(0.78 * barAlpha).toFixed(3)})`;
+      ctx.fillRect(barLeft - 1, top - 1, barW + 2, h + 2);
       if (hp > 0) {
+        const fillH = Math.max(1, h * hp / 100);
+        const fillTop = bottom - fillH;
         ctx.fillStyle = config.box.healthbarCopyBox ? rgbaCss(boxCol) : healthGradientCss(hp, 1.0);
-        ctx.fillRect(left, barTop, w * hp / 100, barH);
+        ctx.fillRect(barLeft, fillTop, barW, fillH);
       }
     }
 

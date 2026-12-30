@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -407,7 +408,20 @@ class direct_memory_runner {
 public:
     using notify_fn = void (*)(void*);
 
+    struct attached_session {
+        process_identity identity{};
+        std::shared_ptr<process_memory> memory;
+        radar_bindings bindings{};
+        std::shared_ptr<live_source> full_source;
+    };
+
+    using discover_fn = std::function<std::optional<attached_session>(std::string&)>;
+    using alive_fn = std::function<bool(const process_identity&)>;
+
     direct_memory_runner() = default;
+    direct_memory_runner(discover_fn custom_discover, alive_fn custom_alive)
+        : custom_discover_{std::move(custom_discover)}, custom_alive_{std::move(custom_alive)} {
+    }
     ~direct_memory_runner() {
         stop();
     }
@@ -474,13 +488,6 @@ public:
     }
 
 private:
-    struct attached_session {
-        process_identity identity{};
-        std::shared_ptr<process_memory> memory;
-        radar_bindings bindings{};
-        std::shared_ptr<live_source> full_source;
-    };
-
 #if defined(__linux__)
     static std::optional<attached_session> attach_pid(std::uint32_t pid, std::string& diagnostic) {
         if (pid == 0) {
@@ -577,14 +584,19 @@ private:
         while (!stop_requested_.load()) {
             const auto started = std::chrono::steady_clock::now();
 
-            if (session && identify_process(session->identity.pid, "cs2") != session->identity) {
-                session.reset();
-                current_hz = 0;
-                capture_frames = 0;
+            if (session) {
+                const bool still_alive = custom_alive_
+                                             ? custom_alive_(session->identity)
+                                             : (identify_process(session->identity.pid, "cs2") == session->identity);
+                if (!still_alive) {
+                    session.reset();
+                    current_hz = 0;
+                    capture_frames = 0;
+                }
             }
 
             if (!session) {
-                session = discover_cs2(diagnostic);
+                session = custom_discover_ ? custom_discover_(diagnostic) : discover_cs2(diagnostic);
                 if (!session) {
                     radar_snapshot waiting;
                     waiting.sequence = sequence++;
@@ -628,6 +640,8 @@ private:
 
     notify_fn on_update_{nullptr};
     void* user_data_{nullptr};
+    discover_fn custom_discover_;
+    alive_fn custom_alive_;
 
     std::atomic<bool> running_{false};
     std::atomic<bool> stop_requested_{false};

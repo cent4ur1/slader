@@ -349,16 +349,18 @@ inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, double width, d
             libs.cairo_set_dash(cr, nullptr, 0, 0.0);
         }
 
-        // Healthbar below the box
+        // Vertical healthbar on the left of the box (fills bottom-to-top)
         if (cfg.show_healthbar) {
-            const double bar_top = box.bottom + 4.0;
-            const double bar_h = 4.0;
+            const double bar_w = 4.0;
+            const double bar_left = box.left - bar_w - 4.0;
             const int hp = std::clamp(static_cast<int>(player.health), 0, 100);
             const double bar_alpha = cfg.healthbar_copy_box ? box_a : 1.0;
-            libs.cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.72 * bar_alpha);
-            libs.cairo_rectangle(cr, box.left, bar_top, w, bar_h);
+            libs.cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.78 * bar_alpha);
+            libs.cairo_rectangle(cr, bar_left - 1.0, box.top - 1.0, bar_w + 2.0, h + 2.0);
             libs.cairo_fill(cr);
             if (hp > 0) {
+                const double fill_h = std::max(1.0, h * static_cast<double>(hp) / 100.0);
+                const double fill_top = box.bottom - fill_h;
                 if (cfg.healthbar_copy_box) {
                     libs.cairo_set_source_rgba(cr, box_r, box_g, box_b, box_a);
                 } else {
@@ -367,7 +369,7 @@ inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, double width, d
                                                static_cast<double>(gcol.g) / 255.0,
                                                static_cast<double>(gcol.b) / 255.0, 1.0);
                 }
-                libs.cairo_rectangle(cr, box.left, bar_top, w * static_cast<double>(hp) / 100.0, bar_h);
+                libs.cairo_rectangle(cr, bar_left, fill_top, bar_w, fill_h);
                 libs.cairo_fill(cr);
             }
         }

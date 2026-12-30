@@ -535,28 +535,73 @@ void test_direct_fast_capture_parity_with_live_source() {
               "capture_players_fast resolves weapon labels and spotted state");
     }
 
-    // Verify direct_memory_runner starts, publishes a waiting diagnostic, and stops promptly without hanging.
-    std::atomic<int> notifications{0};
-    direct_memory_runner runner;
-    runner.start(
-        [](void* data) {
-            auto* count = static_cast<std::atomic<int>*>(data);
-            count->fetch_add(1);
-        },
-        &notifications, 4U, true);
-    for (int i = 0; i < 40 && notifications.load() == 0; ++i) {
-        usleep(5000);
+    // Verify direct_memory_runner waiting state and immediate stop without touching host /proc.
+    {
+        std::atomic<int> notifications{0};
+        direct_memory_runner runner(
+            [](std::string& diag) -> std::optional<direct_memory_runner::attached_session> {
+                diag = "CS2 process not found: cs2; retrying automatic discovery every 2 seconds";
+                return std::nullopt;
+            },
+            [](const process_identity&) { return false; });
+        runner.start(
+            [](void* data) {
+                auto* count = static_cast<std::atomic<int>*>(data);
+                count->fetch_add(1);
+            },
+            &notifications, 4U, true);
+        for (int i = 0; i < 100 && notifications.load() == 0; ++i) {
+            usleep(5000);
+        }
+        runner.set_poll_ms(8U);
+        runner.set_players_only(false);
+        radar_snapshot latest;
+        std::string status;
+        unsigned int hz = 999U;
+        runner.latest(latest, status, hz);
+        runner.stop();
+        check(!runner.is_running() && notifications.load() >= 1 && latest.source == source_mode::waiting &&
+                  !status.empty() && hz == 0U,
+              "direct_memory_runner publishes waiting diagnostic and joins promptly on stop");
     }
-    runner.set_poll_ms(8U);
-    runner.set_players_only(false);
-    radar_snapshot latest;
-    std::string status;
-    unsigned int hz = 999U;
-    runner.latest(latest, status, hz);
-    runner.stop();
-    check(!runner.is_running() && notifications.load() >= 1 && latest.source == source_mode::waiting &&
-              !status.empty() && hz == 0U,
-          "direct_memory_runner publishes waiting diagnostic and joins promptly on stop");
+
+    // Verify direct_memory_runner live capture mode using the synthetic session without touching host /proc.
+    {
+        std::atomic<int> notifications{0};
+        direct_memory_runner runner(
+            [mem, b](std::string& diag) -> std::optional<direct_memory_runner::attached_session> {
+                diag.clear();
+                direct_memory_runner::attached_session s;
+                s.identity = process_identity{12345U, 999U};
+                s.memory = mem;
+                s.bindings = b;
+                s.full_source = std::make_shared<live_source>(mem, b, 12345U);
+                return s;
+            },
+            [](const process_identity& id) { return id.pid == 12345U; });
+        runner.start(
+            [](void* data) {
+                auto* count = static_cast<std::atomic<int>*>(data);
+                count->fetch_add(1);
+            },
+            &notifications, 4U, true);
+        for (int i = 0; i < 100 && notifications.load() == 0; ++i) {
+            usleep(5000);
+        }
+        runner.clear_notify_flag();
+        runner.set_players_only(false);
+        for (int i = 0; i < 100 && notifications.load() < 2; ++i) {
+            usleep(5000);
+        }
+        radar_snapshot latest;
+        std::string status;
+        unsigned int hz = 0U;
+        runner.latest(latest, status, hz);
+        runner.stop();
+        check(!runner.is_running() && notifications.load() >= 2 && latest.source == source_mode::live &&
+                  latest.players.size() == 2 && status.find("12345") != std::string::npos,
+              "direct_memory_runner streams live snapshots across fast and full modes and joins cleanly");
+    }
 }
 
 }  // namespace
