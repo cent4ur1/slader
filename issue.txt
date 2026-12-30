@@ -1,0 +1,37 @@
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (0.7s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/pc/slader/overlay/build
+[  8%] Building CXX object CMakeFiles/sladar-overlay.dir/overlay.cpp.o
+[ 16%] Building CXX object CMakeFiles/sladar-overlay.dir/home/pc/slader/src/memory.cpp.o
+[ 25%] Building CXX object CMakeFiles/sladar-overlay.dir/home/pc/slader/src/schema.cpp.o
+[ 33%] Building CXX object CMakeFiles/sladar-overlay.dir/home/pc/slader/src/collector.cpp.o
+[ 41%] Building CXX object CMakeFiles/sladar-overlay.dir/home/pc/slader/src/json.cpp.o
+[ 50%] Linking CXX executable sladar-overlay
+[ 50%] Built target sladar-overlay
+[ 58%] Building CXX object CMakeFiles/sladar_overlay_test.dir/overlay_test.cpp.o
+[ 66%] Building CXX object CMakeFiles/sladar_overlay_test.dir/home/pc/slader/src/memory.cpp.o
+[ 75%] Building CXX object CMakeFiles/sladar_overlay_test.dir/home/pc/slader/src/schema.cpp.o
+[ 83%] Building CXX object CMakeFiles/sladar_overlay_test.dir/home/pc/slader/src/collector.cpp.o
+[ 91%] Building CXX object CMakeFiles/sladar_overlay_test.dir/home/pc/slader/src/json.cpp.o
+[100%] Linking CXX executable sladar_overlay_test
+[100%] Built target sladar_overlay_test
+Test project /home/pc/slader/overlay/build
+    Start 1: overlay_suite
+1/1 Test #1: overlay_suite ....................***Failed    3.06 sec
+FAIL: direct_memory_runner publishes waiting diagnostic and joins promptly on stop
+1 overlay test(s) failed
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   3.06 sec
+
+The following tests FAILED:
+	  1 - overlay_suite (Failed)
+Errors while running CTest
+pc@pc:~/slader/overlay$ 
+
