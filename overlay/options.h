@@ -18,6 +18,8 @@ inline constexpr const char* default_url = "http://127.0.0.1:8380/";
 inline constexpr const char* default_hotkey = "Alt+Shift+S";
 inline constexpr int min_window_width = 280;
 inline constexpr int min_window_height = 200;
+inline constexpr int default_menu_width = 560;
+inline constexpr int default_menu_height = 760;
 inline constexpr unsigned int default_memory_limit_mb = 0;
 inline constexpr unsigned int max_memory_limit_mb = 4096;
 
@@ -45,9 +47,9 @@ enum class backend_preference {
 
 enum class remote_command {
     none,
-    toggle_ui,
-    hide_ui,
-    show_ui,
+    toggle_menu,
+    show_menu,
+    hide_menu,
     reload,
     quit,
 };
@@ -75,7 +77,7 @@ struct overlay_options {
     std::optional<int> monitor;
     backend_preference backend{backend_preference::auto_detect};
     remote_command command{remote_command::none};
-    bool ui_visible{false};  // false = UI menus hidden + click-through ON (boxes stay visible)
+    bool start_menu_hidden{false};  // By default, open the ImGui menu immediately when overlay runs.
     unsigned int memory_limit_mb{default_memory_limit_mb};
     std::string socket_path;
     hotkey_spec hotkey{mod1_mask | shift_mask, "s", default_hotkey};
@@ -333,12 +335,12 @@ inline bool parse_hotkey(std::string_view text, hotkey_spec& output, std::string
 
 inline const char* command_wire_name(remote_command cmd) {
     switch (cmd) {
-        case remote_command::toggle_ui:
+        case remote_command::toggle_menu:
             return "toggle";
-        case remote_command::hide_ui:
-            return "hide-ui";
-        case remote_command::show_ui:
-            return "show-ui";
+        case remote_command::show_menu:
+            return "show-menu";
+        case remote_command::hide_menu:
+            return "hide-menu";
         case remote_command::reload:
             return "reload";
         case remote_command::quit:
@@ -353,9 +355,9 @@ inline remote_command parse_command_wire_name(std::string_view text) {
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) {
         text.remove_suffix(1);
     }
-    if (text == "toggle") return remote_command::toggle_ui;
-    if (text == "hide-ui" || text == "passthrough") return remote_command::hide_ui;
-    if (text == "show-ui" || text == "interactive") return remote_command::show_ui;
+    if (text == "toggle") return remote_command::toggle_menu;
+    if (text == "show-menu" || text == "show-ui" || text == "interactive") return remote_command::show_menu;
+    if (text == "hide-menu" || text == "hide-ui" || text == "passthrough") return remote_command::hide_menu;
     if (text == "reload") return remote_command::reload;
     if (text == "quit") return remote_command::quit;
     return remote_command::none;
@@ -443,7 +445,7 @@ inline std::string escape_js_string(std::string_view text) {
 }
 
 inline std::string_view usage_text() {
-    return "sladar-overlay — Wayland & X11 transparent web overlay for Sladar\n\n"
+    return "sladar-overlay — Wayland & X11 transparent click-through overlay with ImGui menu\n\n"
            "usage: sladar-overlay [options]\n"
            "       sladar-overlay [--socket PATH] <remote-action>\n\n"
            "Startup options:\n"
@@ -451,22 +453,20 @@ inline std::string_view usage_text() {
            "  --port PORT            shorthand for http://127.0.0.1:PORT/ (1..65535)\n"
            "  --backend MODE         display backend: auto, wayland, or x11 (default: auto)\n"
            "  --monitor INDEX        0-based monitor index (default: primary monitor resolution)\n"
-           "  --geometry WxH[+X+Y]   override size/position instead of full monitor resolution\n"
-           "  --click-through        start with UI hidden and click-through on (default)\n"
-           "  --show-ui              start with the Sladar web menu visible and interactive\n"
-           "  --no-click-through     alias for --show-ui\n"
-           "  --hotkey SPEC          UI/click-through toggle shortcut (default: Alt+Shift+S)\n"
+           "  --geometry WxH[+X+Y]   override overlay size/position instead of monitor resolution\n"
+           "  --hide-menu            start with the ImGui menu window hidden\n"
+           "  --hotkey SPEC          optional global X11 menu toggle hotkey (default: Alt+Shift+S)\n"
            "  --memory-limit-mb N    optional WebKit memory limit in MB, 0 disables (default: 0)\n"
            "  --socket PATH          Unix control socket path (default: $XDG_RUNTIME_DIR/sladar-overlay.sock)\n"
            "  -h, --help             show this help\n\n"
-           "Remote actions (for Wayland compositor keybinds or scripts):\n"
-           "  --toggle               toggle Sladar UI menus and click-through (boxes stay visible)\n"
-           "  --hide-ui              hide UI menus and enable click-through (alias: --passthrough)\n"
-           "  --show-ui-now          show UI menus and enable interaction (alias: --interactive)\n"
-           "  --reload               reload the Sladar web page\n"
+           "Remote actions:\n"
+           "  --toggle               toggle ImGui menu window visibility (also SIGUSR1)\n"
+           "  --show-menu            show the ImGui menu window\n"
+           "  --hide-menu-now        hide the ImGui menu window (overlay stays active)\n"
+           "  --reload               reload the Sladar overlay view\n"
            "  --quit                 exit a running overlay cleanly\n\n"
-           "Alt+Shift+S toggles the Sladar web UI menus and click-through while keeping enemy boxes\n"
-           "visible on the transparent canvas. SIGUSR1 also toggles the UI.\n";
+           "The transparent overlay matches your monitor resolution and stays 100% click-through.\n"
+           "The ImGui menu opens alongside it and saves settings strictly for the overlay only.\n";
 }
 
 inline bool parse_arguments(int argc, char** argv, overlay_options& output, std::string& error, bool& help) {
@@ -492,15 +492,15 @@ inline bool parse_arguments(int argc, char** argv, overlay_options& output, std:
             return true;
         }
         if (arg == "--toggle") {
-            if (!set_command(remote_command::toggle_ui)) return false;
+            if (!set_command(remote_command::toggle_menu)) return false;
             continue;
         }
-        if (arg == "--hide-ui" || arg == "--passthrough") {
-            if (!set_command(remote_command::hide_ui)) return false;
+        if (arg == "--show-menu" || arg == "--show-ui-now" || arg == "--interactive") {
+            if (!set_command(remote_command::show_menu)) return false;
             continue;
         }
-        if (arg == "--show-ui-now" || arg == "--interactive") {
-            if (!set_command(remote_command::show_ui)) return false;
+        if (arg == "--hide-menu-now" || arg == "--hide-ui" || arg == "--passthrough") {
+            if (!set_command(remote_command::hide_menu)) return false;
             continue;
         }
         if (arg == "--reload") {
@@ -511,13 +511,13 @@ inline bool parse_arguments(int argc, char** argv, overlay_options& output, std:
             if (!set_command(remote_command::quit)) return false;
             continue;
         }
-        if (arg == "--click-through") {
-            output.ui_visible = false;
+        if (arg == "--hide-menu") {
+            output.start_menu_hidden = true;
             has_startup_only = true;
             continue;
         }
-        if (arg == "--show-ui" || arg == "--no-click-through") {
-            output.ui_visible = true;
+        if (arg == "--show-ui" || arg == "--click-through" || arg == "--no-click-through") {
+            output.start_menu_hidden = false;
             has_startup_only = true;
             continue;
         }

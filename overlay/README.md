@@ -1,12 +1,26 @@
 # Sladar native overlay
 
-A lightweight C++20 **Wayland & X11** transparent overlay shell that hosts the **exact same Sladar web UI** as your browser at your monitor's full resolution. It consumes the same loopback HTTP/SSE API (`http://127.0.0.1:8380/`) — it does not read game memory or modify Sladar's collector.
+A lightweight C++20 **Wayland & X11** transparent click-through overlay with a standalone **Dear ImGui-style settings menu**. It consumes the same loopback HTTP/SSE API (`http://127.0.0.1:8380/`) as a browser — it does not read game memory or modify Sladar's collector.
 
-- **Same web menu as the browser:** renders Sladar's unmodified `.topbar`, Players roster/inspector, Settings drawer (including **Enemy box view**, FOV, layers, colors), and Hosting drawer with no custom overlay chrome.
-- **`Alt+Shift+S` toggles the UI menus, not the boxes:**
-  - **Default (UI hidden, click-through on):** hides Sladar's UI menus (`.topbar`, side panels, zoom controls, empty state, diagnostics) and passes all mouse/keyboard input through to the game while keeping the `#radar` canvas (enemy boxes and crosshair) visible.
-  - **Press `Alt+Shift+S` (UI shown, interactive):** reveals the exact Sladar browser menu and turns click-through off so you can change Settings or inspect Players. Press `Alt+Shift+S` again to hide the menus and resume click-through while keeping the boxes visible.
-- **Full monitor resolution:** automatically matches the active Wayland or X11 monitor resolution (and updates if the monitor resolution changes).
+When launched, `sladar-overlay` opens two windows:
+
+1. **Full-monitor click-through overlay:** matches your Wayland or X11 monitor resolution, renders with per-pixel 32-bit ARGB transparency, stays **100% click-through** at all times, and draws only the transparent canvas (enemy boxes or 2D radar).
+2. **ImGui Menu window (`Sladar Overlay — ImGui Menu`):** opens immediately on launch (no global hotkey required) and provides every Sladar browser feature plus overlay-specific box customization.
+
+All settings configured in the ImGui menu are saved strictly for the overlay at `$XDG_CONFIG_HOME/sladar-overlay/settings.json` (fallback `~/.config/sladar-overlay/settings.json`, mode `0600`) and **never modify your browser menu's `localStorage` settings**.
+
+## ImGui menu features
+
+- **Boxes tab:**
+  - Enable **Enemy boxes** (disables 2D map), **Camera FOV** (`60°`–`120°`), **Box thickness**, **Center crosshair**.
+  - **Box Colour (RGBA):** interactive 2D Saturation/Value color square, Hue bar, Alpha bar, preset swatches, **R / G / B / A (`0`–`255`) numeric input boxes**, and RGB/Hex (`rgb(...)`, `rgba(...)`, `#RRGGBB`, `#RRGGBBAA`) text input.
+  - **Nametag (top of box) & Name Colour (RGBA):** toggle nametag, distance (`m`), and weapon line, plus a full interactive RGBA color picker with **R / G / B / A (`0`–`255`)** and RGB/Hex input boxes.
+  - **Healthbar:** independent **Show healthbar** toggle with either a smooth **Green (100%) → Yellow (50%) → Red (1%)** dynamic health gradient or a **Copy box colour for healthbar** toggle.
+- **Layers tab:** all 11 browser layer toggles (Enemies, Teammates, View cones, Names, Health, Armor, Weapons, Spotted, Grenades, Dropped equipment, C4).
+- **Camera & Display tab:** Map selection (`Auto` + `/api/maps`), Zoom (`1.0×`–`4.0×` + Fit), Rotate with local player, Center on local player, Maximum range (`Unlimited` / `10–500 m`), Roster density, High contrast, Reduce motion, Continuous high-refresh rendering (with live Hz readout), Transparent overlay background, and Reset overlay settings.
+- **Marker Colors tab:** Competitive teammate colors toggle + all 6 radar marker colors with swatch, R/G/B (`0`–`255`), and Hex inputs.
+- **Players tab:** Search, team filter, sort, live roster, and full player inspector (selecting a player highlights them on the live overlay).
+- **Hosting tab:** Local network sharing (`/api/lan`) and Tailscale Funnel (`/api/funnel`).
 
 ## Cross-distro compatibility
 
@@ -53,28 +67,18 @@ cmake --build overlay/build
 ctest --test-dir overlay/build --output-on-failure
 ```
 
-You can also run `./build.sh` (from inside `overlay/`) or `./overlay/build.sh` (from the repo root), which configures, builds, and tests regardless of your current directory.
+You can also run `./build.sh` (from inside `overlay/`) or `./overlay/build.sh` (from the repo root).
 
 ## Run
 
-Start Sladar (`./build/sladar --demo` or the live binary from the repo root), then start the overlay. If Sladar is not listening yet, the overlay shows a small transparent status pill and retries every two seconds.
-
-From inside `overlay/`:
+Start Sladar (`./build/sladar --demo` or the live binary from the repo root), then start the overlay:
 
 ```sh
+# From inside overlay/:
 ./build/sladar-overlay
-```
 
-From the repository root (`slader/`):
-
-```sh
+# Or from the repository root:
 ./overlay/build/sladar-overlay
-```
-
-To open with the Sladar web menu visible right away (for initial setup of **Settings → Enemy box view**):
-
-```sh
-./build/sladar-overlay --show-ui
 ```
 
 ### Options
@@ -85,41 +89,33 @@ To open with the Sladar web menu visible right away (for initial setup of **Sett
 | `--port PORT` | Shorthand for `http://127.0.0.1:PORT/` (`1`–`65535`) |
 | `--backend MODE` | Display backend: `auto` (default), `wayland`, or `x11` |
 | `--monitor INDEX` | 0-based monitor index (default: primary monitor resolution) |
-| `--geometry WxH[+X+Y]` | Override size/position instead of full monitor resolution |
-| `--click-through` | Start with UI menus hidden and click-through on (default) |
-| `--show-ui` / `--no-click-through` | Start with the Sladar web menu visible and interactive |
-| `--hotkey SPEC` | UI/click-through toggle shortcut (default `Alt+Shift+S`) |
+| `--geometry WxH[+X+Y]` | Override overlay size/position instead of monitor resolution |
+| `--hide-menu` | Start with the ImGui menu window hidden |
+| `--hotkey SPEC` | Optional global X11 shortcut to hide/show the ImGui menu (default `Alt+Shift+S`) |
 | `--memory-limit-mb N` | Optional WebKit memory pressure limit in MB (`0` disables, default `0`) |
 | `--socket PATH` | Per-user Unix control socket path (default `$XDG_RUNTIME_DIR/sladar-overlay.sock`) |
 | `-h`, `--help` | Usage |
 
-### Wayland `Alt+Shift+S` toggle & remote actions
+### Remote actions (Wayland keybinds & scripts)
 
-On **X11**, `Alt+Shift+S` (or `--hotkey`) is grabbed globally automatically, including when CapsLock or NumLock is active.
-
-On **Wayland**, compositors block global `XGrabKey` grabs by design. When the UI is visible, pressing `Alt+Shift+S` directly hides it and re-enables click-through; to reopen the UI from inside a game, bind `Alt+Shift+S` in your compositor to `sladar-overlay --toggle` (exits in <1 ms without loading GTK or WebKit):
-
-- **Hyprland** (`hyprland.conf`): `bind = ALT SHIFT, S, exec, /path/to/sladar-overlay --toggle`
-- **Sway** (`config`): `bindsym Mod1+Shift+s exec /path/to/sladar-overlay --toggle`
-- **KDE Plasma / GNOME**: Settings → Keyboard → Custom Shortcuts → bind `Alt+Shift+S` to `/path/to/sladar-overlay --toggle`
+You can hide the ImGui menu with its **Hide** button (leaving the click-through overlay active) and toggle it back anytime via `sladar-overlay --toggle` (or `SIGUSR1`):
 
 | Command | Action |
 | --- | --- |
-| `sladar-overlay --toggle` | Toggle Sladar UI menus and click-through while keeping boxes visible (also `SIGUSR1`) |
-| `sladar-overlay --hide-ui` | Hide UI menus and enable click-through (alias: `--passthrough`) |
-| `sladar-overlay --show-ui-now` | Show UI menus and enable interaction (alias: `--interactive`) |
-| `sladar-overlay --reload` | Reload the Sladar web page |
+| `sladar-overlay --toggle` | Show or hide the ImGui menu window (also `SIGUSR1`) |
+| `sladar-overlay --show-menu` | Show the ImGui menu window |
+| `sladar-overlay --hide-menu-now` | Hide the ImGui menu window (overlay stays running) |
+| `sladar-overlay --reload` | Reload the overlay WebView |
 | `sladar-overlay --quit` | Exit cleanly |
 
 ## Low-resource tuning
 
-- Configures WebKit2GTK with `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`, single shared secondary web process, disabled back/forward page cache, and disabled unused browser subsystems (WebGL, WebAudio, MediaStream/WebRTC, HTML5 SQL databases, DNS prefetching, smooth scrolling, developer extras), while keeping `localStorage` enabled so Sladar settings persist.
-- Zero idle polling threads: the Unix control socket and POSIX signals run inside GLib's event loop, and the X11 hotkey thread sleeps in `poll()`.
-- Preserves WebKit's zero-copy DMA-BUF GPU compositing on Wayland; defaults `WEBKIT_DISABLE_DMABUF_RENDERER=1` on X11 where DMA-BUF frequently breaks per-pixel alpha (override with `WEBKIT_DISABLE_DMABUF_RENDERER=0` or `1` in the environment).
+- Shares a single `EventSource('/api/stream')` connection across both the click-through overlay and the ImGui menu (leaving Sladar's remaining SSE slots free).
+- Uses `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`, single shared secondary web process, disabled back/forward page cache, and disabled unused browser subsystems (WebGL, WebAudio, MediaStream/WebRTC, HTML5 SQL databases, DNS prefetching, smooth scrolling, developer extras).
+- Preserves WebKit's zero-copy DMA-BUF GPU compositing on Wayland; defaults `WEBKIT_DISABLE_DMABUF_RENDERER=1` on X11 for reliable per-pixel alpha.
 
 ## Limitations
 
-- **Wayland compositors without `zwlr_layer_shell_v1` (GNOME / Mutter):** falls back to a transparent, full-monitor, click-through Wayland toplevel window subject to Mutter's stacking rules. On Sway, Hyprland, KDE Plasma 6, River, Labwc, and Wayfire with `gtk-layer-shell` installed, the overlay sits on `GTK_LAYER_SHELL_LAYER_OVERLAY`.
+- **Wayland compositors without `zwlr_layer_shell_v1` (GNOME / Mutter):** the overlay falls back to a transparent, full-monitor, click-through Wayland toplevel window subject to Mutter's stacking rules. On Sway, Hyprland, KDE Plasma 6, River, Labwc, and Wayfire with `gtk-layer-shell` installed, it sits on `GTK_LAYER_SHELL_LAYER_OVERLAY`.
 - **Fullscreen games:** run CS2 in **Borderless Windowed (Fullscreen Windowed)** mode rather than exclusive fullscreen so X11 compositors (e.g. Muffin/Cinnamon) do not unredirect the game ahead of the overlay.
 - **Compositing required:** on X11 without a compositor, transparent pixels render opaque black.
-- **Separate `localStorage` from Firefox:** WebKit2GTK stores its own `sladar.settings.v1` settings (separate from Firefox), so press `Alt+Shift+S` once on first launch to enable **Settings → Enemy box view** and set your FOV; those settings persist across launches.

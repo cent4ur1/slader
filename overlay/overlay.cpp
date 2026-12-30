@@ -1,9 +1,12 @@
 // Sladar native overlay shell: Wayland & X11 full-monitor transparent click-through
-// GTK3/WebKit2GTK host for the exact Sladar web UI. Alt+Shift+S toggles the Sladar UI
-// menus and input pass-through while leaving the enemy boxes canvas (#radar) visible.
+// overlay paired with a standalone Dear ImGui-styled settings window.
+// All settings configured in the ImGui menu apply strictly to the overlay and are
+// persisted separately from any browser menu.
 #include "control_ipc.h"
 #include "options.h"
+#include "overlay_web.h"
 #include "runtime_libs.h"
+#include "settings_store.h"
 #include "wayland_backend.h"
 #include "x11_backend.h"
 
@@ -18,7 +21,6 @@ namespace sladar::overlay {
 namespace {
 
 constexpr int gtk_window_toplevel = 0;
-constexpr int gdk_key_press_mask = 1 << 10;
 constexpr int cairo_operator_clear = 0;
 constexpr int glib_io_in = 1;
 
@@ -34,6 +36,7 @@ constexpr int webkit_process_oom = 1;
 
 constexpr unsigned int retry_delay_ms = 2000;
 constexpr unsigned int crash_reload_delay_ms = 1000;
+constexpr unsigned int save_debounce_ms = 250;
 
 enum class active_backend {
     wayland_layer_shell,
@@ -53,122 +56,6 @@ const char* backend_label(active_backend backend) {
     return "unknown";
 }
 
-// Keep the exact Sladar browser UI untouched when visible; hide only the UI chrome
-// (topbar, side panels, zoom controls, empty state, diagnostics) when click-through
-// is active so #radar (the enemy boxes canvas) stays visible at all times.
-constexpr const char* web_overlay_stylesheet = R"css(
-html {
-  background: transparent !important;
-}
-html.sladar-overlay-ui-hidden .topbar,
-html.sladar-overlay-ui-hidden #side-panel,
-html.sladar-overlay-ui-hidden #map-controls,
-html.sladar-overlay-ui-hidden #empty-state,
-html.sladar-overlay-ui-hidden #diagnostic {
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-)css";
-
-std::string build_init_script(bool ui_visible) {
-    const std::string hidden = ui_visible ? "false" : "true";
-    return R"js(
-(() => {
-  try {
-    const key = 'sladar.settings.v1';
-    const data = JSON.parse(localStorage.getItem(key) || 'null');
-    const settings = data && data.version === 1 && data.settings && typeof data.settings === 'object'
-      ? data.settings : null;
-    if (!settings || settings.transparentBackground !== true) {
-      const next = settings ? { ...settings, transparentBackground: true } : { transparentBackground: true };
-      localStorage.setItem(key, JSON.stringify({ version: 1, settings: next }));
-    }
-  } catch (_) { /* storage is optional */ }
-
-  window.__sladarOverlaySetUiVisible = (visible) => {
-    const root = document.documentElement;
-    if (root) {
-      root.classList.toggle('sladar-overlay-ui-hidden', !visible);
-    }
-  };
-
-  if (document.documentElement) {
-    document.documentElement.classList.toggle('sladar-overlay-ui-hidden', )js" +
-           hidden + R"js();
-  }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-      window.__sladarOverlaySetUiVisible()js" +
-           std::string{ui_visible ? "true" : "false"} + R"js();
-    }, { once: true });
-  }
-})();
-)js";
-}
-
-std::string build_ui_sync_script(bool ui_visible) {
-    return "if (typeof window.__sladarOverlaySetUiVisible === 'function') { window.__sladarOverlaySetUiVisible(" +
-           std::string{ui_visible ? "true" : "false"} +
-           "); } else if (document.documentElement) { document.documentElement.classList.toggle("
-           "'sladar-overlay-ui-hidden', " +
-           std::string{ui_visible ? "false" : "true"} + "); }";
-}
-
-std::string build_waiting_html(std::string_view url, std::string_view detail) {
-    const std::string escaped_url = escape_html(url);
-    const std::string escaped_detail = escape_html(detail);
-    return R"html(<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<style>
-  html, body {
-    margin: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    background: transparent !important;
-    font: 12px/1.4 system-ui, sans-serif;
-  }
-  .wait-pill {
-    position: fixed;
-    right: 18px;
-    bottom: 18px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    max-width: min(56ch, calc(100vw - 36px));
-    padding: 7px 12px;
-    border-radius: 8px;
-    border: 1px solid #2e343f;
-    background: rgba(23, 26, 32, 0.92);
-    color: #eef1f6;
-    pointer-events: none;
-    overflow-wrap: anywhere;
-  }
-  .wait-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #f0b56b;
-    flex: none;
-  }
-  .wait-detail {
-    color: #a3acba;
-  }
-</style>
-</head>
-<body>
-  <div class="wait-pill" role="status">
-    <span class="wait-dot"></span>
-    <span>Waiting for Sladar at )html" +
-           escaped_url + R"html(<span class="wait-detail"> · )html" + escaped_detail + R"html(</span></span>
-  </div>
-</body>
-</html>)html";
-}
-
 template <typename F>
 void connect_signal(const runtime_libs& libs, void* instance, const char* signal, F handler, void* data = nullptr) {
     libs.g_signal_connect_data(instance, signal, reinterpret_cast<GCallback>(handler), data, nullptr, 0);
@@ -179,14 +66,11 @@ struct overlay_state {
     overlay_options options;
     active_backend backend{active_backend::x11};
     bool fullscreen{true};
-    bool ui_visible{false};  // false = UI hidden & click-through ON; true = Sladar UI shown & interactive
-    bool x11_hotkey_active{false};
     bool main_loop_running{false};
     bool quitting{false};
     bool xshape_available{false};
     bool showing_waiting_page{false};
-
-    unsigned int local_hotkey_keyval{0};
+    bool config_dirty{false};
 
     void* gdk_display{nullptr};
     void* screen{nullptr};
@@ -195,14 +79,24 @@ struct overlay_state {
     GdkRectangle monitor_rect{0, 0, 1920, 1080};
     geometry_spec target_rect{1920, 1080, 0, 0};
 
-    void* window{nullptr};
-    void* view{nullptr};
+    // Window 1: full-monitor transparent click-through overlay
+    void* overlay_window{nullptr};
+    void* overlay_view{nullptr};
     Display* xdisplay{nullptr};
     Window xid{0};
+
+    // Window 2: standalone Dear ImGui-styled settings & control window
+    void* menu_window{nullptr};
+    void* menu_view{nullptr};
+
+    // Overlay-only configuration state (isolated from browser localStorage)
+    std::string settings_path;
+    std::string config_json;
 
     control_server ipc;
     unsigned int ipc_source_id{0};
     unsigned int retry_source_id{0};
+    unsigned int save_source_id{0};
     unsigned int sigint_source_id{0};
     unsigned int sigterm_source_id{0};
     unsigned int sigusr1_source_id{0};
@@ -215,6 +109,33 @@ void cancel_source(overlay_state& state, unsigned int& source_id) {
         state.libs.g_source_remove(source_id);
         source_id = 0;
     }
+}
+
+void flush_saved_config(overlay_state& state) {
+    if (!state.config_dirty || state.settings_path.empty() || state.config_json.empty()) {
+        return;
+    }
+    if (save_overlay_settings(state.settings_path, state.config_json)) {
+        state.config_dirty = false;
+    }
+}
+
+int on_save_config_timeout(void* user_data) {
+    auto* state = static_cast<overlay_state*>(user_data);
+    if (!state) {
+        return 0;
+    }
+    state->save_source_id = 0;
+    flush_saved_config(*state);
+    return 0;
+}
+
+void schedule_config_save(overlay_state& state) {
+    state.config_dirty = true;
+    if (state.quitting || state.save_source_id != 0) {
+        return;
+    }
+    state.save_source_id = state.libs.g_timeout_add(save_debounce_ms, &on_save_config_timeout, &state);
 }
 
 void apply_rgba_visual(const runtime_libs& libs, void* window) {
@@ -287,93 +208,91 @@ void configure_low_resource_webkit(const runtime_libs& libs, void* view, unsigne
     disable(libs.webkit_settings_set_enable_plugins);
 }
 
-void apply_input_shape(const overlay_state& state) {
-    if (!state.window) {
+// Keep the overlay window 100% click-through at all times on both Wayland and X11.
+void apply_overlay_click_through(const overlay_state& state) {
+    if (!state.overlay_window) {
         return;
     }
     const runtime_libs& libs = state.libs;
-    const bool click_through = !state.ui_visible;
-    void* win_gdk = libs.gtk_widget_get_window(state.window);
-    void* view_gdk = state.view ? libs.gtk_widget_get_window(state.view) : nullptr;
+    void* win_gdk = libs.gtk_widget_get_window(state.overlay_window);
+    void* view_gdk = state.overlay_view ? libs.gtk_widget_get_window(state.overlay_view) : nullptr;
 
-    if (click_through) {
-        void* empty_region = libs.cairo_region_create();
-        libs.gtk_widget_input_shape_combine_region(state.window, empty_region);
-        if (state.view) {
-            libs.gtk_widget_input_shape_combine_region(state.view, empty_region);
-        }
-        if (win_gdk) {
-            libs.gdk_window_input_shape_combine_region(win_gdk, empty_region, 0, 0);
-        }
-        if (view_gdk && view_gdk != win_gdk) {
-            libs.gdk_window_input_shape_combine_region(view_gdk, empty_region, 0, 0);
-        }
-        libs.cairo_region_destroy(empty_region);
-    } else {
-        libs.gtk_widget_input_shape_combine_region(state.window, nullptr);
-        if (state.view) {
-            libs.gtk_widget_input_shape_combine_region(state.view, nullptr);
-        }
-        if (win_gdk) {
-            libs.gdk_window_input_shape_combine_region(win_gdk, nullptr, 0, 0);
-        }
-        if (view_gdk && view_gdk != win_gdk) {
-            libs.gdk_window_input_shape_combine_region(view_gdk, nullptr, 0, 0);
-        }
+    void* empty_region = libs.cairo_region_create();
+    libs.gtk_widget_input_shape_combine_region(state.overlay_window, empty_region);
+    if (state.overlay_view) {
+        libs.gtk_widget_input_shape_combine_region(state.overlay_view, empty_region);
     }
+    if (win_gdk) {
+        libs.gdk_window_input_shape_combine_region(win_gdk, empty_region, 0, 0);
+    }
+    if (view_gdk && view_gdk != win_gdk) {
+        libs.gdk_window_input_shape_combine_region(view_gdk, empty_region, 0, 0);
+    }
+    libs.cairo_region_destroy(empty_region);
 
-    // Force an immediate redraw so Wayland commits the updated wl_surface input region.
-    libs.gtk_widget_queue_draw(state.window);
+    // Trigger a frame commit so Wayland applies wl_surface_set_input_region immediately.
+    libs.gtk_widget_queue_draw(state.overlay_window);
 
     if (state.backend == active_backend::x11) {
-        x11_apply_xshape_input(libs, state.xdisplay, state.xid, state.xshape_available, click_through);
+        x11_apply_xshape_input(libs, state.xdisplay, state.xid, state.xshape_available, true);
     }
 }
 
-void sync_page_ui_visibility(const overlay_state& state) {
-    if (!state.view || state.quitting) {
+void push_config_to_overlay(const overlay_state& state) {
+    if (!state.overlay_view || state.quitting || state.config_json.empty()) {
         return;
     }
-    const std::string js = build_ui_sync_script(state.ui_visible);
-    state.libs.webkit_web_view_run_javascript(state.view, js.c_str(), nullptr, nullptr, nullptr);
+    const std::string envelope = "{\"type\":\"config\",\"config\":" + state.config_json + "}";
+    const std::string js = build_js_json_call("__sladarOverlayApply", envelope);
+    state.libs.webkit_web_view_run_javascript(state.overlay_view, js.c_str(), nullptr, nullptr, nullptr);
 }
 
-void apply_ui_mode(overlay_state& state) {
-    if (!state.window || state.quitting) {
+void push_action_to_overlay(const overlay_state& state, std::string_view action_json) {
+    if (!state.overlay_view || state.quitting) {
         return;
     }
-    const runtime_libs& libs = state.libs;
-    const int interactive = state.ui_visible ? 1 : 0;
+    const std::string js = build_js_json_call("__sladarOverlayApply", action_json);
+    state.libs.webkit_web_view_run_javascript(state.overlay_view, js.c_str(), nullptr, nullptr, nullptr);
+}
 
-    if (state.backend == active_backend::wayland_layer_shell) {
-        wayland_layer_set_interactive(libs, state.window, state.ui_visible);
+void set_menu_visible(overlay_state& state, bool visible) {
+    if (!state.menu_window || state.quitting) {
+        return;
+    }
+    if (visible) {
+        state.libs.gtk_widget_show_all(state.menu_window);
+        state.libs.gtk_window_present(state.menu_window);
     } else {
-        libs.gtk_window_set_accept_focus(state.window, interactive);
-        libs.gtk_window_set_focus_on_map(state.window, interactive);
+        state.libs.gtk_widget_hide(state.menu_window);
     }
-
-    apply_input_shape(state);
-
-    if (state.ui_visible) {
-        if (state.backend != active_backend::wayland_layer_shell) {
-            libs.gtk_window_present(state.window);
-        }
-    } else if (state.backend == active_backend::x11) {
-        libs.gtk_window_set_keep_above(state.window, 1);
-        x11_assert_above_stacking(libs, state.xdisplay, state.xid);
-    }
-
-    sync_page_ui_visibility(state);
 }
 
-void set_ui_visible(overlay_state& state, bool visible) {
-    if (state.quitting || !state.window) {
+void request_shutdown(overlay_state& state) {
+    if (state.quitting) {
         return;
     }
-    state.ui_visible = visible;
-    apply_ui_mode(state);
-    std::fprintf(stderr, "Sladar overlay: UI %s (click-through %s; boxes stay visible)\n",
-                 state.ui_visible ? "shown" : "hidden", state.ui_visible ? "off" : "on");
+    state.quitting = true;
+    cancel_source(state, state.retry_source_id);
+    cancel_source(state, state.save_source_id);
+    flush_saved_config(state);
+
+    void* menu_win = state.menu_window;
+    void* overlay_win = state.overlay_window;
+    state.menu_window = nullptr;
+    state.menu_view = nullptr;
+    state.overlay_window = nullptr;
+    state.overlay_view = nullptr;
+
+    if (menu_win) {
+        state.libs.gtk_widget_destroy(menu_win);
+    }
+    if (overlay_win) {
+        state.libs.gtk_widget_destroy(overlay_win);
+    }
+    if (state.main_loop_running) {
+        state.main_loop_running = false;
+        state.libs.gtk_main_quit();
+    }
 }
 
 bool resolve_monitor(overlay_state& state, std::string& error) {
@@ -416,66 +335,53 @@ bool resolve_monitor(overlay_state& state, std::string& error) {
     if (state.options.geometry) {
         state.target_rect = *state.options.geometry;
     } else {
-        state.target_rect =
-            geometry_spec{state.monitor_rect.width, state.monitor_rect.height, state.monitor_rect.x,
-                          state.monitor_rect.y};
+        state.target_rect = geometry_spec{state.monitor_rect.width, state.monitor_rect.height, state.monitor_rect.x,
+                                          state.monitor_rect.y};
     }
     return true;
 }
 
 void apply_monitor_resolution(overlay_state& state) {
-    if (!state.window || state.quitting) {
+    if (!state.overlay_window || state.quitting) {
         return;
     }
     const runtime_libs& libs = state.libs;
     if (state.backend == active_backend::wayland_layer_shell) {
-        wayland_layer_apply_geometry(libs, state.window, state.monitor, state.fullscreen, state.target_rect);
+        wayland_layer_apply_geometry(libs, state.overlay_window, state.monitor, state.fullscreen, state.target_rect);
         return;
     }
 
-    libs.gtk_window_set_default_size(state.window, state.target_rect.width, state.target_rect.height);
-    libs.gtk_window_resize(state.window, state.target_rect.width, state.target_rect.height);
+    libs.gtk_window_set_default_size(state.overlay_window, state.target_rect.width, state.target_rect.height);
+    libs.gtk_window_resize(state.overlay_window, state.target_rect.width, state.target_rect.height);
     if (state.backend == active_backend::x11) {
-        libs.gtk_window_move(state.window, state.target_rect.x, state.target_rect.y);
+        libs.gtk_window_move(state.overlay_window, state.target_rect.x, state.target_rect.y);
     }
     if (state.fullscreen) {
         if (state.screen && state.monitor_index >= 0) {
-            libs.gtk_window_fullscreen_on_monitor(state.window, state.screen, state.monitor_index);
+            libs.gtk_window_fullscreen_on_monitor(state.overlay_window, state.screen, state.monitor_index);
         } else {
-            libs.gtk_window_fullscreen(state.window);
+            libs.gtk_window_fullscreen(state.overlay_window);
         }
-    }
-}
-
-void request_shutdown(overlay_state& state) {
-    if (state.quitting) {
-        return;
-    }
-    state.quitting = true;
-    cancel_source(state, state.retry_source_id);
-    if (state.window) {
-        state.libs.gtk_widget_destroy(state.window);
-    } else if (state.main_loop_running) {
-        state.main_loop_running = false;
-        state.libs.gtk_main_quit();
     }
 }
 
 void handle_remote_command(overlay_state& state, remote_command cmd) {
     switch (cmd) {
-        case remote_command::toggle_ui:
-            set_ui_visible(state, !state.ui_visible);
+        case remote_command::toggle_menu:
+            if (state.menu_window) {
+                set_menu_visible(state, state.libs.gtk_widget_get_visible(state.menu_window) == 0);
+            }
             break;
-        case remote_command::hide_ui:
-            set_ui_visible(state, false);
+        case remote_command::show_menu:
+            set_menu_visible(state, true);
             break;
-        case remote_command::show_ui:
-            set_ui_visible(state, true);
+        case remote_command::hide_menu:
+            set_menu_visible(state, false);
             break;
         case remote_command::reload:
-            if (state.view && !state.quitting) {
+            if (state.overlay_view && !state.quitting) {
                 state.showing_waiting_page = false;
-                state.libs.webkit_web_view_load_uri(state.view, state.options.url.c_str());
+                state.libs.webkit_web_view_load_uri(state.overlay_view, state.options.url.c_str());
             }
             break;
         case remote_command::quit:
@@ -488,7 +394,7 @@ void handle_remote_command(overlay_state& state, remote_command cmd) {
 
 // GTK / GDK / WebKit / GLib callbacks
 
-int on_window_draw(void*, void* cr, void* user_data) {
+int on_overlay_draw(void*, void* cr, void* user_data) {
     const auto* state = static_cast<const overlay_state*>(user_data);
     if (!state) {
         return 0;
@@ -516,25 +422,21 @@ void on_monitors_or_size_changed(void*, void* user_data) {
     std::string ignored_error;
     if (resolve_monitor(*state, ignored_error)) {
         apply_monitor_resolution(*state);
-        if (!state->ui_visible) {
-            apply_input_shape(*state);
-        }
+        apply_overlay_click_through(*state);
     }
 }
 
-void on_size_allocate(void*, void*, void* user_data) {
-    const auto* state = static_cast<const overlay_state*>(user_data);
-    if (state && !state->quitting && !state->ui_visible) {
-        apply_input_shape(*state);
-    }
-}
-
-int on_window_state_or_map(void*, void*, void* user_data) {
+void on_overlay_size_allocate(void*, void*, void* user_data) {
     const auto* state = static_cast<const overlay_state*>(user_data);
     if (state && !state->quitting) {
-        if (!state->ui_visible) {
-            apply_input_shape(*state);
-        }
+        apply_overlay_click_through(*state);
+    }
+}
+
+int on_overlay_state_or_map(void*, void*, void* user_data) {
+    const auto* state = static_cast<const overlay_state*>(user_data);
+    if (state && !state->quitting) {
+        apply_overlay_click_through(*state);
         if (state->backend == active_backend::x11) {
             x11_assert_above_stacking(state->libs, state->xdisplay, state->xid);
         }
@@ -542,32 +444,65 @@ int on_window_state_or_map(void*, void*, void* user_data) {
     return 0;
 }
 
-int on_window_key_press(void*, GdkEventKey* event, void* user_data) {
-    auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || !event || state->quitting || state->x11_hotkey_active || state->local_hotkey_keyval == 0) {
-        return 0;
+void on_any_window_destroy(void*, void* user_data) {
+    if (auto* state = static_cast<overlay_state*>(user_data)) {
+        request_shutdown(*state);
     }
-    constexpr unsigned int tracked_modifiers = shift_mask | control_mask | mod1_mask | mod4_mask;
-    const unsigned int mods = event->state & tracked_modifiers;
-    const unsigned int lower_keyval = state->libs.gdk_keyval_to_lower(event->keyval);
-    if (mods == state->options.hotkey.modifiers && lower_keyval == state->local_hotkey_keyval) {
-        set_ui_visible(*state, !state->ui_visible);
-        return 1;
-    }
-    return 0;
 }
 
-void on_window_destroy(void*, void* user_data) {
+void on_menu_title_notify(void* web_view, void*, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (state) {
-        state->quitting = true;
-        cancel_source(*state, state->retry_source_id);
-        state->window = nullptr;
-        state->view = nullptr;
-        if (state->main_loop_running) {
-            state->main_loop_running = false;
-            state->libs.gtk_main_quit();
+    if (!state || state->quitting) {
+        return;
+    }
+    const char* title = state->libs.webkit_web_view_get_title(web_view);
+    if (!title) {
+        return;
+    }
+    const auto message = parse_bridge_title(title);
+    if (!message) {
+        return;
+    }
+    if (message->kind == "CONFIG") {
+        if (looks_like_json_object(message->payload)) {
+            state->config_json = message->payload;
+            schedule_config_save(*state);
+            push_config_to_overlay(*state);
         }
+    } else if (message->kind == "ACTION") {
+        if (looks_like_json_object(message->payload)) {
+            push_action_to_overlay(*state, message->payload);
+        }
+    } else if (message->kind == "HOST_CMD") {
+        if (message->payload.find("\"hide-menu\"") != std::string::npos) {
+            set_menu_visible(*state, false);
+        } else if (message->payload.find("\"reload\"") != std::string::npos) {
+            handle_remote_command(*state, remote_command::reload);
+        } else if (message->payload.find("\"quit\"") != std::string::npos) {
+            request_shutdown(*state);
+        }
+    }
+}
+
+void on_overlay_title_notify(void* web_view, void*, void* user_data) {
+    auto* state = static_cast<overlay_state*>(user_data);
+    if (!state || state->quitting || !state->menu_view) {
+        return;
+    }
+    const char* title = state->libs.webkit_web_view_get_title(web_view);
+    if (!title) {
+        return;
+    }
+    const auto message = parse_bridge_title(title);
+    if (!message || !looks_like_json_object(message->payload)) {
+        return;
+    }
+    if (message->kind == "STATE") {
+        const std::string js = build_js_json_call("__sladarMenuState", message->payload);
+        state->libs.webkit_web_view_run_javascript(state->menu_view, js.c_str(), nullptr, nullptr, nullptr);
+    } else if (message->kind == "HOSTING_RES") {
+        const std::string js = build_js_json_call("__sladarMenuHostingRes", message->payload);
+        state->libs.webkit_web_view_run_javascript(state->menu_view, js.c_str(), nullptr, nullptr, nullptr);
     }
 }
 
@@ -589,7 +524,7 @@ int on_sigterm(void* user_data) {
 
 int on_sigusr1(void* user_data) {
     if (auto* state = static_cast<overlay_state*>(user_data)) {
-        handle_remote_command(*state, remote_command::toggle_ui);
+        handle_remote_command(*state, remote_command::toggle_menu);
     }
     return 1;
 }
@@ -617,7 +552,7 @@ int on_control_socket_ready(int, int, void* user_data) {
 
 int on_hotkey_toggle_idle(void* user_data) {
     if (auto* state = static_cast<overlay_state*>(user_data)) {
-        handle_remote_command(*state, remote_command::toggle_ui);
+        handle_remote_command(*state, remote_command::toggle_menu);
     }
     return 0;
 }
@@ -628,10 +563,10 @@ int on_retry_load(void* user_data) {
         return 0;
     }
     state->retry_source_id = 0;
-    if (state->quitting || !state->view) {
+    if (state->quitting || !state->overlay_view) {
         return 0;
     }
-    state->libs.webkit_web_view_load_uri(state->view, state->options.url.c_str());
+    state->libs.webkit_web_view_load_uri(state->overlay_view, state->options.url.c_str());
     return 0;
 }
 
@@ -642,9 +577,9 @@ void schedule_retry(overlay_state& state, unsigned int delay_ms) {
     state.retry_source_id = state.libs.g_timeout_add(delay_ms, &on_retry_load, &state);
 }
 
-int on_load_failed(void* web_view, int, const char* failing_uri, const GError* error, void* user_data) {
+int on_overlay_load_failed(void* web_view, int, const char* failing_uri, const GError* error, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || state->quitting || !state->view) {
+    if (!state || state->quitting || !state->overlay_view) {
         return 1;
     }
     if (error && error->domain == state->libs.webkit_network_error_quark() &&
@@ -670,7 +605,7 @@ int on_load_failed(void* web_view, int, const char* failing_uri, const GError* e
     return 1;
 }
 
-void on_load_changed(void* web_view, int load_event, void* user_data) {
+void on_overlay_load_changed(void* web_view, int load_event, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
     if (!state || state->quitting || load_event != webkit_load_finished) {
         return;
@@ -686,7 +621,8 @@ void on_load_changed(void* web_view, int load_event, void* user_data) {
     if (recovered) {
         std::fprintf(stderr, "Sladar overlay: connected to %s\n", uri);
     }
-    sync_page_ui_visibility(*state);
+    push_config_to_overlay(*state);
+    push_action_to_overlay(*state, "{\"type\":\"ping\"}");
 }
 
 void on_web_process_terminated(void*, int reason, void* user_data) {
@@ -734,7 +670,6 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    // Fast path for Wayland compositor keybinds and scripts: no GTK/WebKit load required.
     if (state.options.command != remote_command::none) {
         if (!send_remote_command(state.options.socket_path, state.options.command, error)) {
             std::fprintf(stderr, "Sladar overlay: %s\n", error.c_str());
@@ -743,8 +678,13 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    state.ui_visible = state.options.ui_visible;
     state.fullscreen = !state.options.geometry.has_value();
+    state.settings_path = default_settings_path();
+    if (const auto loaded = load_overlay_settings(state.settings_path)) {
+        state.config_json = *loaded;
+    } else {
+        state.config_json = default_overlay_config_json;
+    }
 
     // Preload optional Wayland layer-shell BEFORE GTK/GDK/libwayland-client so its proxy shim attaches.
     state.libs.preload_optional_backends(state.options.backend);
@@ -771,8 +711,6 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    state.local_hotkey_keyval = libs.gdk_keyval_to_lower(libs.gdk_keyval_from_name(state.options.hotkey.key.c_str()));
-
     state.gdk_display = libs.gdk_display_get_default();
     const bool is_wayland = state.gdk_display && libs.gdk_wayland_display_get_type &&
                             libs.g_type_check_instance_is_a(state.gdk_display, libs.gdk_wayland_display_get_type());
@@ -795,7 +733,6 @@ int main(int argc, char** argv) {
         }
     } else if (is_x11) {
         state.backend = active_backend::x11;
-        // WebKit2GTK's DMA-BUF path frequently breaks ARGB transparency on X11; leave Wayland GPU path intact.
         setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", 0);
         state.libs.resolve_x11();
     } else {
@@ -803,87 +740,86 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    void* window = libs.gtk_window_new(gtk_window_toplevel);
-    state.window = window;
-    libs.gtk_window_set_title(window, "Sladar overlay");
-    libs.gtk_window_set_decorated(window, 0);
-    libs.gtk_window_set_resizable(window, 1);
-    libs.gtk_widget_set_app_paintable(window, 1);
-    libs.gtk_widget_add_events(window, gdk_key_press_mask);
+    // -------------------------------------------------------------------------
+    // Window 1: Full-monitor transparent click-through overlay
+    // -------------------------------------------------------------------------
+    void* overlay_win = libs.gtk_window_new(gtk_window_toplevel);
+    state.overlay_window = overlay_win;
+    libs.gtk_window_set_title(overlay_win, "Sladar overlay");
+    libs.gtk_window_set_decorated(overlay_win, 0);
+    libs.gtk_window_set_resizable(overlay_win, 1);
+    libs.gtk_widget_set_app_paintable(overlay_win, 1);
 
-    state.screen = libs.gtk_widget_get_screen(window);
-    apply_rgba_visual(libs, window);
+    state.screen = libs.gtk_widget_get_screen(overlay_win);
+    apply_rgba_visual(libs, overlay_win);
     if (state.screen && !libs.gdk_screen_is_composited(state.screen)) {
-        std::fprintf(stderr,
-                     "Sladar overlay: no compositor detected; transparent regions will render opaque\n");
+        std::fprintf(stderr, "Sladar overlay: no compositor detected; transparent regions will render opaque\n");
     }
 
     if (!resolve_monitor(state, error)) {
         std::fprintf(stderr, "Sladar overlay: %s\n", error.c_str());
-        libs.gtk_widget_destroy(window);
+        libs.gtk_widget_destroy(overlay_win);
         return 1;
     }
 
     if (state.backend == active_backend::wayland_layer_shell) {
-        wayland_layer_init_window(libs, window, state.monitor, state.fullscreen, state.target_rect, state.ui_visible);
+        wayland_layer_init_window(libs, overlay_win, state.monitor, state.fullscreen, state.target_rect, false);
     } else {
-        libs.gtk_window_set_keep_above(window, 1);
-        libs.gtk_window_stick(window);
-        libs.gtk_window_set_skip_taskbar_hint(window, 1);
-        libs.gtk_window_set_skip_pager_hint(window, 1);
-        libs.gtk_window_set_accept_focus(window, state.ui_visible ? 1 : 0);
-        libs.gtk_window_set_focus_on_map(window, state.ui_visible ? 1 : 0);
+        libs.gtk_window_set_keep_above(overlay_win, 1);
+        libs.gtk_window_stick(overlay_win);
+        libs.gtk_window_set_skip_taskbar_hint(overlay_win, 1);
+        libs.gtk_window_set_skip_pager_hint(overlay_win, 1);
+        libs.gtk_window_set_accept_focus(overlay_win, 0);
+        libs.gtk_window_set_focus_on_map(overlay_win, 0);
         apply_monitor_resolution(state);
     }
 
-    connect_signal(libs, window, "screen-changed", &on_screen_changed, &state);
-    connect_signal(libs, window, "draw", &on_window_draw, &state);
-    connect_signal(libs, window, "size-allocate", &on_size_allocate, &state);
-    connect_signal(libs, window, "map-event", &on_window_state_or_map, &state);
-    connect_signal(libs, window, "configure-event", &on_window_state_or_map, &state);
-    connect_signal(libs, window, "window-state-event", &on_window_state_or_map, &state);
-    connect_signal(libs, window, "key-press-event", &on_window_key_press, &state);
-    connect_signal(libs, window, "destroy", &on_window_destroy, &state);
+    connect_signal(libs, overlay_win, "screen-changed", &on_screen_changed, &state);
+    connect_signal(libs, overlay_win, "draw", &on_overlay_draw, &state);
+    connect_signal(libs, overlay_win, "size-allocate", &on_overlay_size_allocate, &state);
+    connect_signal(libs, overlay_win, "map-event", &on_overlay_state_or_map, &state);
+    connect_signal(libs, overlay_win, "configure-event", &on_overlay_state_or_map, &state);
+    connect_signal(libs, overlay_win, "window-state-event", &on_overlay_state_or_map, &state);
+    connect_signal(libs, overlay_win, "destroy", &on_any_window_destroy, &state);
     if (state.screen) {
         connect_signal(libs, state.screen, "monitors-changed", &on_monitors_or_size_changed, &state);
         connect_signal(libs, state.screen, "size-changed", &on_monitors_or_size_changed, &state);
     }
 
-    // Apply low-resource WebKit context settings before constructing the WebView.
     configure_low_resource_webkit(libs, nullptr, state.options.memory_limit_mb);
-    void* view = libs.webkit_web_view_new();
-    state.view = view;
-    configure_low_resource_webkit(libs, view, 0);
+
+    void* overlay_mgr = libs.webkit_user_content_manager_new();
+    void* overlay_css = libs.webkit_user_style_sheet_new(overlay_view_stylesheet, webkit_inject_top_frame,
+                                                         webkit_style_level_user, nullptr, nullptr);
+    libs.webkit_user_content_manager_add_style_sheet(overlay_mgr, overlay_css);
+    libs.webkit_user_style_sheet_unref(overlay_css);
+
+    const std::string overlay_js = build_overlay_init_script(state.config_json);
+    void* overlay_script = libs.webkit_user_script_new(overlay_js.c_str(), webkit_inject_top_frame,
+                                                       webkit_script_at_document_start, nullptr, nullptr);
+    libs.webkit_user_content_manager_add_script(overlay_mgr, overlay_script);
+    libs.webkit_user_script_unref(overlay_script);
+
+    void* overlay_view = libs.webkit_web_view_new_with_user_content_manager(overlay_mgr);
+    libs.g_object_unref(overlay_mgr);
+    state.overlay_view = overlay_view;
+    configure_low_resource_webkit(libs, overlay_view, 0);
 
     const GdkRGBA transparent{0.0, 0.0, 0.0, 0.0};
-    libs.webkit_web_view_set_background_color(view, &transparent);
+    libs.webkit_web_view_set_background_color(overlay_view, &transparent);
 
-    void* manager = libs.webkit_web_view_get_user_content_manager(view);
-    void* style_sheet =
-        libs.webkit_user_style_sheet_new(web_overlay_stylesheet, webkit_inject_top_frame, webkit_style_level_user,
-                                         nullptr, nullptr);
-    libs.webkit_user_content_manager_add_style_sheet(manager, style_sheet);
-    libs.webkit_user_style_sheet_unref(style_sheet);
+    connect_signal(libs, overlay_view, "notify::title", &on_overlay_title_notify, &state);
+    connect_signal(libs, overlay_view, "load-failed", &on_overlay_load_failed, &state);
+    connect_signal(libs, overlay_view, "load-changed", &on_overlay_load_changed, &state);
+    connect_signal(libs, overlay_view, "web-process-terminated", &on_web_process_terminated, &state);
+    connect_signal(libs, overlay_view, "context-menu", &on_context_menu, &state);
+    connect_signal(libs, overlay_view, "create", &on_create_view, &state);
 
-    const std::string init_script = build_init_script(state.ui_visible);
-    void* script =
-        libs.webkit_user_script_new(init_script.c_str(), webkit_inject_top_frame, webkit_script_at_document_start,
-                                    nullptr, nullptr);
-    libs.webkit_user_content_manager_add_script(manager, script);
-    libs.webkit_user_script_unref(script);
-
-    connect_signal(libs, view, "load-failed", &on_load_failed, &state);
-    connect_signal(libs, view, "load-changed", &on_load_changed, &state);
-    connect_signal(libs, view, "web-process-terminated", &on_web_process_terminated, &state);
-    connect_signal(libs, view, "context-menu", &on_context_menu, &state);
-    connect_signal(libs, view, "create", &on_create_view, &state);
-
-    // Host the Sladar WebView directly with no custom native chrome so it matches the browser GUI 1:1.
-    libs.gtk_container_add(window, view);
-    libs.gtk_widget_realize(window);
+    libs.gtk_container_add(overlay_win, overlay_view);
+    libs.gtk_widget_realize(overlay_win);
 
     if (state.backend == active_backend::x11) {
-        void* gdk_window = libs.gtk_widget_get_window(window);
+        void* gdk_window = libs.gtk_widget_get_window(overlay_win);
         if (gdk_window && libs.gdk_x11_window_get_type && libs.gdk_x11_window_get_xid &&
             libs.g_type_check_instance_is_a(gdk_window, libs.gdk_x11_window_get_type())) {
             state.xid = libs.gdk_x11_window_get_xid(gdk_window);
@@ -902,15 +838,50 @@ int main(int argc, char** argv) {
         x11_set_premap_wm_state(libs, state.xdisplay, state.xid, state.fullscreen);
     }
 
-    apply_input_shape(state);
-    libs.gtk_widget_show_all(window);
-    apply_input_shape(state);
+    apply_overlay_click_through(state);
+    libs.gtk_widget_show_all(overlay_win);
+    apply_overlay_click_through(state);
     if (state.backend == active_backend::x11) {
         x11_assert_above_stacking(libs, state.xdisplay, state.xid);
     }
 
-    libs.webkit_web_view_load_uri(view, state.options.url.c_str());
+    // -------------------------------------------------------------------------
+    // Window 2: Standalone Dear ImGui-styled settings & control menu
+    // -------------------------------------------------------------------------
+    void* menu_win = libs.gtk_window_new(gtk_window_toplevel);
+    state.menu_window = menu_win;
+    libs.gtk_window_set_title(menu_win, "Sladar Overlay — ImGui Menu");
+    libs.gtk_window_set_decorated(menu_win, 1);
+    libs.gtk_window_set_resizable(menu_win, 1);
+    libs.gtk_window_set_default_size(menu_win, default_menu_width, default_menu_height);
+    libs.gtk_window_resize(menu_win, default_menu_width, default_menu_height);
+    connect_signal(libs, menu_win, "destroy", &on_any_window_destroy, &state);
 
+    void* menu_mgr = libs.webkit_user_content_manager_new();
+    void* menu_view = libs.webkit_web_view_new_with_user_content_manager(menu_mgr);
+    libs.g_object_unref(menu_mgr);
+    state.menu_view = menu_view;
+    configure_low_resource_webkit(libs, menu_view, 0);
+
+    const GdkRGBA menu_bg{14.0 / 255.0, 16.0 / 255.0, 21.0 / 255.0, 1.0};
+    libs.webkit_web_view_set_background_color(menu_view, &menu_bg);
+
+    connect_signal(libs, menu_view, "notify::title", &on_menu_title_notify, &state);
+    connect_signal(libs, menu_view, "context-menu", &on_context_menu, &state);
+    connect_signal(libs, menu_view, "create", &on_create_view, &state);
+
+    libs.gtk_container_add(menu_win, menu_view);
+    const std::string menu_html = build_imgui_menu_html(state.config_json, state.options.url);
+    libs.webkit_web_view_load_html(menu_view, menu_html.c_str(), state.options.url.c_str());
+
+    if (!state.options.start_menu_hidden) {
+        libs.gtk_widget_show_all(menu_win);
+        libs.gtk_window_present(menu_win);
+    }
+
+    libs.webkit_web_view_load_uri(overlay_view, state.options.url.c_str());
+
+    // Start local Unix control socket + signals (+ optional X11 hotkey for hiding/showing menu window).
     std::string ipc_error;
     if (state.ipc.start(state.options.socket_path, ipc_error)) {
         state.ipc_source_id = libs.g_unix_fd_add(state.ipc.fd(), glib_io_in, &on_control_socket_ready, &state);
@@ -921,9 +892,7 @@ int main(int argc, char** argv) {
     x11_hotkey_listener x11_hotkeys;
     if (state.backend == active_backend::x11) {
         std::string hotkey_error;
-        state.x11_hotkey_active =
-            x11_hotkeys.start(libs, state.options.hotkey, &on_hotkey_toggle_idle, &state, hotkey_error);
-        if (!state.x11_hotkey_active) {
+        if (!x11_hotkeys.start(libs, state.options.hotkey, &on_hotkey_toggle_idle, &state, hotkey_error)) {
             std::fprintf(stderr, "Sladar overlay: %s\n", hotkey_error.c_str());
         }
     }
@@ -932,19 +901,10 @@ int main(int argc, char** argv) {
     state.sigterm_source_id = libs.g_unix_signal_add(SIGTERM, &on_sigterm, &state);
     state.sigusr1_source_id = libs.g_unix_signal_add(SIGUSR1, &on_sigusr1, &state);
 
-    std::fprintf(stderr, "Sladar overlay [%s, WebKit2GTK %s] %dx%d loading %s (UI %s, click-through %s)\n",
+    std::fprintf(stderr, "Sladar overlay [%s, WebKit2GTK %s] %dx%d click-through overlay + ImGui menu (%s)\n",
                  backend_label(state.backend), libs.webkit_abi.c_str(), state.target_rect.width,
-                 state.target_rect.height, state.options.url.c_str(), state.ui_visible ? "shown" : "hidden",
-                 state.ui_visible ? "off" : "on");
-    if (state.backend == active_backend::x11 && state.x11_hotkey_active) {
-        std::fprintf(stderr, "Sladar overlay: press %s to toggle UI menus (boxes stay visible)\n",
-                     state.options.hotkey.label.c_str());
-    } else {
-        std::fprintf(stderr,
-                     "Sladar overlay: bind %s to 'sladar-overlay --toggle' (or SIGUSR1) in your Wayland compositor "
-                     "to toggle UI menus (boxes stay visible)\n",
-                     state.options.hotkey.label.c_str());
-    }
+                 state.target_rect.height, state.options.url.c_str());
+    std::fprintf(stderr, "Sladar overlay: overlay-only settings stored at %s\n", state.settings_path.c_str());
 
     state.main_loop_running = true;
     libs.gtk_main();
@@ -952,6 +912,8 @@ int main(int argc, char** argv) {
 
     state.quitting = true;
     cancel_source(state, state.retry_source_id);
+    cancel_source(state, state.save_source_id);
+    flush_saved_config(state);
     cancel_source(state, state.ipc_source_id);
     cancel_source(state, state.sigint_source_id);
     cancel_source(state, state.sigterm_source_id);

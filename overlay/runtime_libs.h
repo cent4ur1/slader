@@ -144,6 +144,7 @@ struct runtime_libs {
     // GObject (libgobject-2.0.so.0)
     unsigned long (*g_signal_connect_data)(void*, const char*, GCallback, void*, void (*)(void*, void*), int){nullptr};
     int (*g_type_check_instance_is_a)(void*, GType){nullptr};
+    void (*g_object_unref)(void*){nullptr};
 
     // Cairo (libcairo.so.2)
     void (*cairo_save)(void*){nullptr};
@@ -200,6 +201,8 @@ struct runtime_libs {
     void (*gtk_widget_realize)(void*){nullptr};
     void* (*gtk_widget_get_window)(void*){nullptr};
     void (*gtk_widget_show_all)(void*){nullptr};
+    void (*gtk_widget_hide)(void*){nullptr};
+    int (*gtk_widget_get_visible)(void*){nullptr};
     void (*gtk_widget_destroy)(void*){nullptr};
     void (*gtk_widget_set_size_request)(void*, int, int){nullptr};
     void (*gtk_widget_add_events)(void*, int){nullptr};
@@ -209,10 +212,13 @@ struct runtime_libs {
     void (*gtk_main_quit)(){nullptr};
 
     // WebKit2GTK (libwebkit2gtk-4.1.so.0 or libwebkit2gtk-4.0.so.37)
+    void* (*webkit_user_content_manager_new)(){nullptr};
+    void* (*webkit_web_view_new_with_user_content_manager)(void*){nullptr};
     void* (*webkit_web_view_new)(){nullptr};
     void (*webkit_web_view_load_uri)(void*, const char*){nullptr};
     void (*webkit_web_view_load_html)(void*, const char*, const char*){nullptr};
     const char* (*webkit_web_view_get_uri)(void*){nullptr};
+    const char* (*webkit_web_view_get_title)(void*){nullptr};
     void (*webkit_web_view_set_background_color)(void*, const GdkRGBA*){nullptr};
     void* (*webkit_web_view_get_user_content_manager)(void*){nullptr};
     void (*webkit_web_view_run_javascript)(void*, const char*, void*, void*, void*){nullptr};
@@ -377,6 +383,7 @@ struct runtime_libs {
 
         ok = ok && require_sym(gobject_handle, "g_signal_connect_data", g_signal_connect_data, error);
         ok = ok && require_sym(gobject_handle, "g_type_check_instance_is_a", g_type_check_instance_is_a, error);
+        ok = ok && require_sym(gobject_handle, "g_object_unref", g_object_unref, error);
 
         ok = ok && require_sym(cairo_handle, "cairo_save", cairo_save, error);
         ok = ok && require_sym(cairo_handle, "cairo_restore", cairo_restore, error);
@@ -431,6 +438,8 @@ struct runtime_libs {
         ok = ok && require_sym(gtk_handle, "gtk_widget_realize", gtk_widget_realize, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_get_window", gtk_widget_get_window, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_show_all", gtk_widget_show_all, error);
+        ok = ok && require_sym(gtk_handle, "gtk_widget_hide", gtk_widget_hide, error);
+        ok = ok && require_sym(gtk_handle, "gtk_widget_get_visible", gtk_widget_get_visible, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_destroy", gtk_widget_destroy, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_size_request", gtk_widget_set_size_request, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_add_events", gtk_widget_add_events, error);
@@ -440,10 +449,15 @@ struct runtime_libs {
         ok = ok && require_sym(gtk_handle, "gtk_main", gtk_main, error);
         ok = ok && require_sym(gtk_handle, "gtk_main_quit", gtk_main_quit, error);
 
+        ok = ok && require_sym(webkit_handle, "webkit_user_content_manager_new",
+                               webkit_user_content_manager_new, error);
+        ok = ok && require_sym(webkit_handle, "webkit_web_view_new_with_user_content_manager",
+                               webkit_web_view_new_with_user_content_manager, error);
         ok = ok && require_sym(webkit_handle, "webkit_web_view_new", webkit_web_view_new, error);
         ok = ok && require_sym(webkit_handle, "webkit_web_view_load_uri", webkit_web_view_load_uri, error);
         ok = ok && require_sym(webkit_handle, "webkit_web_view_load_html", webkit_web_view_load_html, error);
         ok = ok && require_sym(webkit_handle, "webkit_web_view_get_uri", webkit_web_view_get_uri, error);
+        ok = ok && require_sym(webkit_handle, "webkit_web_view_get_title", webkit_web_view_get_title, error);
         ok = ok && require_sym(webkit_handle, "webkit_web_view_set_background_color",
                                webkit_web_view_set_background_color, error);
         ok = ok && require_sym(webkit_handle, "webkit_web_view_get_user_content_manager",
