@@ -31,7 +31,17 @@ Install the runtime packages for your distro if not already present:
 
 ## Build and test
 
-Only a C++20 compiler and CMake 3.24+ are needed:
+Only a C++20 compiler and CMake 3.24+ are needed.
+
+**From inside `overlay/`:**
+
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+**Or from the repository root (`slader/`):**
 
 ```sh
 cmake -S overlay -B overlay/build
@@ -39,9 +49,19 @@ cmake --build overlay/build
 ctest --test-dir overlay/build --output-on-failure
 ```
 
+You can also run `./overlay/build.sh` (from the repo root) or `./build.sh` (from inside `overlay/`), which configures, builds, and tests regardless of your current directory.
+
 ## Run
 
-Start Sladar (`./build/sladar --demo` or the live binary), or start the overlay first — if Sladar is not listening yet, the overlay displays a small transparent status pill and retries every two seconds without flashing a white error page:
+Start Sladar (`./build/sladar --demo` or the live binary from the repo root), or start the overlay first — if Sladar is not listening yet, the overlay displays a small transparent status pill and retries every two seconds without flashing a white error page.
+
+From inside `overlay/`:
+
+```sh
+./build/sladar-overlay
+```
+
+From the repository root (`slader/`):
 
 ```sh
 ./overlay/build/sladar-overlay
@@ -50,7 +70,7 @@ Start Sladar (`./build/sladar --demo` or the live binary), or start the overlay 
 Start as a resizable floating window instead of fullscreen:
 
 ```sh
-./overlay/build/sladar-overlay --windowed --no-click-through
+./build/sladar-overlay --windowed --no-click-through
 ```
 
 ### Options
