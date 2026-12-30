@@ -1,6 +1,6 @@
 # sladar
 
-Original author Cazz: <fhttps://www.youtube.com/@cazz>
+Original author Cazz: <https://www.youtube.com/@cazz>
 
 ![Linux · C++20 · GPL-3.0](docs/images/project-badges.svg)
 
