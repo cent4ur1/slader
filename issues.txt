@@ -1,0 +1,9 @@
+pc@pc:~/slader/overlay$ cmake -S overlay -B overlay/build
+CMake Error: The source directory "/home/pc/slader/overlay/overlay" does not exist.
+Specify --help for usage, or press the help button on the CMake GUI.
+pc@pc:~/slader/overlay$ cmake --build overlay/build
+Error: /home/pc/slader/overlay/overlay/build is not a directory
+pc@pc:~/slader/overlay$ ctest --test-dir overlay/build --output-on-failure
+Failed to change working directory to "/home/pc/slader/overlay/overlay/build": No such file or directory
+pc@pc:~/slader/overlay$ 
+

@@ -1,7 +1,7 @@
 {
 	"InstallScripts" : 
 	[
-		"/home/pc/Documents/slader/build/cmake_install.cmake"
+		"/home/pc/slader/build/cmake_install.cmake"
 	],
 	"Parallel" : false
 }

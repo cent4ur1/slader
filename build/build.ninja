@@ -39,7 +39,7 @@ include CMakeFiles/rules.ninja
 #############################################
 # Logical path to working directory; prefix for absolute paths.
 
-cmake_ninja_workdir = /home/pc/Documents/slader/build/
+cmake_ninja_workdir = /home/pc/slader/build/
 # =============================================================================
 # Object build statements for STATIC_LIBRARY target sladar_core
 
@@ -49,76 +49,92 @@ cmake_ninja_workdir = /home/pc/Documents/slader/build/
 
 build cmake_object_order_depends_target_sladar_core: phony || .
 
-build CMakeFiles/sladar_core.dir/src/memory.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/Documents/slader/src/memory.cpp || cmake_object_order_depends_target_sladar_core
+build CMakeFiles/sladar_core.dir/src/memory.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/slader/src/memory.cpp || cmake_object_order_depends_target_sladar_core
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_core.dir/src/memory.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -fPIC -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_core.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_core.dir/src
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_core.dir/sladar_core.pdb
+  TARGET_PDB = libsladar_core.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_core.dir
 
-build CMakeFiles/sladar_core.dir/src/schema.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/Documents/slader/src/schema.cpp || cmake_object_order_depends_target_sladar_core
+build CMakeFiles/sladar_core.dir/src/schema.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/slader/src/schema.cpp || cmake_object_order_depends_target_sladar_core
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_core.dir/src/schema.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -fPIC -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_core.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_core.dir/src
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_core.dir/sladar_core.pdb
+  TARGET_PDB = libsladar_core.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_core.dir
 
-build CMakeFiles/sladar_core.dir/src/collector.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/Documents/slader/src/collector.cpp || cmake_object_order_depends_target_sladar_core
+build CMakeFiles/sladar_core.dir/src/collector.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/slader/src/collector.cpp || cmake_object_order_depends_target_sladar_core
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_core.dir/src/collector.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -fPIC -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_core.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_core.dir/src
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_core.dir/sladar_core.pdb
+  TARGET_PDB = libsladar_core.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_core.dir
 
-build CMakeFiles/sladar_core.dir/src/json.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/Documents/slader/src/json.cpp || cmake_object_order_depends_target_sladar_core
+build CMakeFiles/sladar_core.dir/src/json.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/slader/src/json.cpp || cmake_object_order_depends_target_sladar_core
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_core.dir/src/json.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -fPIC -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_core.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_core.dir/src
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_core.dir/sladar_core.pdb
+  TARGET_PDB = libsladar_core.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_core.dir
 
-build CMakeFiles/sladar_core.dir/src/server.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/Documents/slader/src/server.cpp || cmake_object_order_depends_target_sladar_core
+build CMakeFiles/sladar_core.dir/src/server.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/slader/src/server.cpp || cmake_object_order_depends_target_sladar_core
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_core.dir/src/server.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -fPIC -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_core.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_core.dir/src
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_core.dir/sladar_core.pdb
+  TARGET_PDB = libsladar_core.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_core.dir
 
-build CMakeFiles/sladar_core.dir/src/server_funnel.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/Documents/slader/src/server_funnel.cpp || cmake_object_order_depends_target_sladar_core
+build CMakeFiles/sladar_core.dir/src/server_funnel.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/slader/src/server_funnel.cpp || cmake_object_order_depends_target_sladar_core
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_core.dir/src/server_funnel.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -fPIC -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_core.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_core.dir/src
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_core.dir/sladar_core.pdb
+  TARGET_PDB = libsladar_core.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_core.dir
 
-build CMakeFiles/sladar_core.dir/src/demo.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/Documents/slader/src/demo.cpp || cmake_object_order_depends_target_sladar_core
+build CMakeFiles/sladar_core.dir/src/demo.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/slader/src/demo.cpp || cmake_object_order_depends_target_sladar_core
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_core.dir/src/demo.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -fPIC -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_core.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_core.dir/src
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_core.dir/sladar_core.pdb
+  TARGET_PDB = libsladar_core.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_core.dir
 
-build CMakeFiles/sladar_core.dir/generated/web_assets.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/Documents/slader/build/generated/web_assets.cpp || cmake_object_order_depends_target_sladar_core
+build CMakeFiles/sladar_core.dir/generated/web_assets.cpp.o: CXX_COMPILER__sladar_core_unscanned_Release /home/pc/slader/build/generated/web_assets.cpp || cmake_object_order_depends_target_sladar_core
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_core.dir/generated/web_assets.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -fPIC -Wall -Wextra -Wpedantic -Wno-overlength-strings
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_core.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_core.dir/generated
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_core.dir/sladar_core.pdb
+  TARGET_PDB = libsladar_core.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_core.dir
 
 
@@ -135,8 +151,9 @@ build libsladar_core.a: CXX_STATIC_LIBRARY_LINKER__sladar_core_Release CMakeFile
   OBJECT_DIR = CMakeFiles/sladar_core.dir
   POST_BUILD = :
   PRE_LINK = :
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_core.dir/sladar_core.pdb
   TARGET_FILE = libsladar_core.a
-  TARGET_PDB = sladar_core.a.dbg
+  TARGET_PDB = libsladar_core.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_core.dir
 
 # =============================================================================
@@ -148,13 +165,15 @@ build libsladar_core.a: CXX_STATIC_LIBRARY_LINKER__sladar_core_Release CMakeFile
 
 build cmake_object_order_depends_target_sladar: phony || cmake_object_order_depends_target_sladar_core
 
-build CMakeFiles/sladar.dir/src/main.cpp.o: CXX_COMPILER__sladar_unscanned_Release /home/pc/Documents/slader/src/main.cpp || cmake_object_order_depends_target_sladar
+build CMakeFiles/sladar.dir/src/main.cpp.o: CXX_COMPILER__sladar_unscanned_Release /home/pc/slader/src/main.cpp || cmake_object_order_depends_target_sladar
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar.dir/src/main.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar.dir/src
+  TARGET_COMPILE_PDB = CMakeFiles/sladar.dir/
+  TARGET_PDB = sladar.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar.dir
 
 
@@ -174,8 +193,9 @@ build sladar: CXX_EXECUTABLE_LINKER__sladar_Release CMakeFiles/sladar.dir/src/ma
   OBJECT_DIR = CMakeFiles/sladar.dir
   POST_BUILD = :
   PRE_LINK = :
+  TARGET_COMPILE_PDB = CMakeFiles/sladar.dir/
   TARGET_FILE = sladar
-  TARGET_PDB = sladar.dbg
+  TARGET_PDB = sladar.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar.dir
 
 # =============================================================================
@@ -187,13 +207,15 @@ build sladar: CXX_EXECUTABLE_LINKER__sladar_Release CMakeFiles/sladar.dir/src/ma
 
 build cmake_object_order_depends_target_sladar_verify: phony || cmake_object_order_depends_target_sladar_core
 
-build CMakeFiles/sladar_verify.dir/tools/verify_bindings.cpp.o: CXX_COMPILER__sladar_verify_unscanned_Release /home/pc/Documents/slader/tools/verify_bindings.cpp || cmake_object_order_depends_target_sladar_verify
+build CMakeFiles/sladar_verify.dir/tools/verify_bindings.cpp.o: CXX_COMPILER__sladar_verify_unscanned_Release /home/pc/slader/tools/verify_bindings.cpp || cmake_object_order_depends_target_sladar_verify
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_verify.dir/tools/verify_bindings.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_verify.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_verify.dir/tools
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_verify.dir/
+  TARGET_PDB = sladar_verify.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_verify.dir
 
 
@@ -213,8 +235,9 @@ build sladar_verify: CXX_EXECUTABLE_LINKER__sladar_verify_Release CMakeFiles/sla
   OBJECT_DIR = CMakeFiles/sladar_verify.dir
   POST_BUILD = :
   PRE_LINK = :
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_verify.dir/
   TARGET_FILE = sladar_verify
-  TARGET_PDB = sladar_verify.dbg
+  TARGET_PDB = sladar_verify.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_verify.dir
 
 
@@ -394,13 +417,15 @@ build ContinuousSubmit: phony CMakeFiles/ContinuousSubmit
 
 build cmake_object_order_depends_target_sladar_schema_test: phony || cmake_object_order_depends_target_sladar_core
 
-build CMakeFiles/sladar_schema_test.dir/tests/schema_test.cpp.o: CXX_COMPILER__sladar_schema_test_unscanned_Release /home/pc/Documents/slader/tests/schema_test.cpp || cmake_object_order_depends_target_sladar_schema_test
+build CMakeFiles/sladar_schema_test.dir/tests/schema_test.cpp.o: CXX_COMPILER__sladar_schema_test_unscanned_Release /home/pc/slader/tests/schema_test.cpp || cmake_object_order_depends_target_sladar_schema_test
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_schema_test.dir/tests/schema_test.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_schema_test.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_schema_test.dir/tests
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_schema_test.dir/
+  TARGET_PDB = sladar_schema_test.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_schema_test.dir
 
 
@@ -420,8 +445,9 @@ build sladar_schema_test: CXX_EXECUTABLE_LINKER__sladar_schema_test_Release CMak
   OBJECT_DIR = CMakeFiles/sladar_schema_test.dir
   POST_BUILD = :
   PRE_LINK = :
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_schema_test.dir/
   TARGET_FILE = sladar_schema_test
-  TARGET_PDB = sladar_schema_test.dbg
+  TARGET_PDB = sladar_schema_test.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_schema_test.dir
 
 # =============================================================================
@@ -433,13 +459,15 @@ build sladar_schema_test: CXX_EXECUTABLE_LINKER__sladar_schema_test_Release CMak
 
 build cmake_object_order_depends_target_sladar_json_test: phony || cmake_object_order_depends_target_sladar_core
 
-build CMakeFiles/sladar_json_test.dir/tests/json_test.cpp.o: CXX_COMPILER__sladar_json_test_unscanned_Release /home/pc/Documents/slader/tests/json_test.cpp || cmake_object_order_depends_target_sladar_json_test
+build CMakeFiles/sladar_json_test.dir/tests/json_test.cpp.o: CXX_COMPILER__sladar_json_test_unscanned_Release /home/pc/slader/tests/json_test.cpp || cmake_object_order_depends_target_sladar_json_test
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_json_test.dir/tests/json_test.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_json_test.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_json_test.dir/tests
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_json_test.dir/
+  TARGET_PDB = sladar_json_test.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_json_test.dir
 
 
@@ -459,8 +487,9 @@ build sladar_json_test: CXX_EXECUTABLE_LINKER__sladar_json_test_Release CMakeFil
   OBJECT_DIR = CMakeFiles/sladar_json_test.dir
   POST_BUILD = :
   PRE_LINK = :
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_json_test.dir/
   TARGET_FILE = sladar_json_test
-  TARGET_PDB = sladar_json_test.dbg
+  TARGET_PDB = sladar_json_test.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_json_test.dir
 
 # =============================================================================
@@ -472,13 +501,15 @@ build sladar_json_test: CXX_EXECUTABLE_LINKER__sladar_json_test_Release CMakeFil
 
 build cmake_object_order_depends_target_sladar_server_test: phony || cmake_object_order_depends_target_sladar_core
 
-build CMakeFiles/sladar_server_test.dir/tests/server_test.cpp.o: CXX_COMPILER__sladar_server_test_unscanned_Release /home/pc/Documents/slader/tests/server_test.cpp || cmake_object_order_depends_target_sladar_server_test
+build CMakeFiles/sladar_server_test.dir/tests/server_test.cpp.o: CXX_COMPILER__sladar_server_test_unscanned_Release /home/pc/slader/tests/server_test.cpp || cmake_object_order_depends_target_sladar_server_test
   CONFIG = Release
   DEP_FILE = CMakeFiles/sladar_server_test.dir/tests/server_test.cpp.o.d
   FLAGS = -O3 -DNDEBUG -std=c++20 -Wall -Wextra -Wpedantic
-  INCLUDES = -I/home/pc/Documents/slader/src -I/home/pc/Documents/slader/build/generated
+  INCLUDES = -I/home/pc/slader/src -I/home/pc/slader/build/generated
   OBJECT_DIR = CMakeFiles/sladar_server_test.dir
   OBJECT_FILE_DIR = CMakeFiles/sladar_server_test.dir/tests
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_server_test.dir/
+  TARGET_PDB = sladar_server_test.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_server_test.dir
 
 
@@ -498,8 +529,9 @@ build sladar_server_test: CXX_EXECUTABLE_LINKER__sladar_server_test_Release CMak
   OBJECT_DIR = CMakeFiles/sladar_server_test.dir
   POST_BUILD = :
   PRE_LINK = :
+  TARGET_COMPILE_PDB = CMakeFiles/sladar_server_test.dir/
   TARGET_FILE = sladar_server_test
-  TARGET_PDB = sladar_server_test.dbg
+  TARGET_PDB = sladar_server_test.pdb
   TARGET_SUPPORT_DIR = CMakeFiles/sladar_server_test.dir
 
 
@@ -507,7 +539,7 @@ build sladar_server_test: CXX_EXECUTABLE_LINKER__sladar_server_test_Release CMak
 # Utility command for test
 
 build CMakeFiles/test.util: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest
   DESC = Running tests...
   pool = console
   restat = 1
@@ -519,7 +551,7 @@ build test: phony CMakeFiles/test.util
 # Utility command for edit_cache
 
 build CMakeFiles/edit_cache.util: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/cmake -E echo No\ interactive\ CMake\ dialog\ available.
+  COMMAND = cd /home/pc/slader/build && /usr/bin/cmake -E echo No\ interactive\ CMake\ dialog\ available.
   DESC = No interactive CMake dialog available...
   restat = 1
 
@@ -530,7 +562,7 @@ build edit_cache: phony CMakeFiles/edit_cache.util
 # Utility command for rebuild_cache
 
 build CMakeFiles/rebuild_cache.util: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/cmake --regenerate-during-build -S/home/pc/Documents/slader -B/home/pc/Documents/slader/build
+  COMMAND = cd /home/pc/slader/build && /usr/bin/cmake --regenerate-during-build -S/home/pc/slader -B/home/pc/slader/build
   DESC = Running CMake to regenerate build system...
   pool = console
   restat = 1
@@ -548,7 +580,7 @@ build list_install_components: phony
 # Utility command for install
 
 build CMakeFiles/install.util: CUSTOM_COMMAND all
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/cmake -P cmake_install.cmake
+  COMMAND = cd /home/pc/slader/build && /usr/bin/cmake -P cmake_install.cmake
   DESC = Install the project...
   pool = console
   restat = 1
@@ -560,7 +592,7 @@ build install: phony CMakeFiles/install.util
 # Utility command for install/local
 
 build CMakeFiles/install/local.util: CUSTOM_COMMAND all
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/cmake -DCMAKE_INSTALL_LOCAL_ONLY=1 -P cmake_install.cmake
+  COMMAND = cd /home/pc/slader/build && /usr/bin/cmake -DCMAKE_INSTALL_LOCAL_ONLY=1 -P cmake_install.cmake
   DESC = Installing only the local directory...
   pool = console
   restat = 1
@@ -572,7 +604,7 @@ build install/local: phony CMakeFiles/install/local.util
 # Utility command for install/strip
 
 build CMakeFiles/install/strip.util: CUSTOM_COMMAND all
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/cmake -DCMAKE_INSTALL_DO_STRIP=1 -P cmake_install.cmake
+  COMMAND = cd /home/pc/slader/build && /usr/bin/cmake -DCMAKE_INSTALL_DO_STRIP=1 -P cmake_install.cmake
   DESC = Installing the project stripped...
   pool = console
   restat = 1
@@ -584,7 +616,7 @@ build install/strip: phony CMakeFiles/install/strip.util
 # Custom command for CMakeFiles/Experimental
 
 build CMakeFiles/Experimental | ${cmake_ninja_workdir}CMakeFiles/Experimental: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Experimental -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Experimental -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -592,7 +624,7 @@ build CMakeFiles/Experimental | ${cmake_ninja_workdir}CMakeFiles/Experimental: C
 # Custom command for CMakeFiles/Nightly
 
 build CMakeFiles/Nightly | ${cmake_ninja_workdir}CMakeFiles/Nightly: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Nightly -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Nightly -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -600,7 +632,7 @@ build CMakeFiles/Nightly | ${cmake_ninja_workdir}CMakeFiles/Nightly: CUSTOM_COMM
 # Custom command for CMakeFiles/Continuous
 
 build CMakeFiles/Continuous | ${cmake_ninja_workdir}CMakeFiles/Continuous: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Continuous -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Continuous -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -608,7 +640,7 @@ build CMakeFiles/Continuous | ${cmake_ninja_workdir}CMakeFiles/Continuous: CUSTO
 # Custom command for CMakeFiles/NightlyMemoryCheck
 
 build CMakeFiles/NightlyMemoryCheck | ${cmake_ninja_workdir}CMakeFiles/NightlyMemoryCheck: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=NightlyMemoryCheck -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=NightlyMemoryCheck -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -616,7 +648,7 @@ build CMakeFiles/NightlyMemoryCheck | ${cmake_ninja_workdir}CMakeFiles/NightlyMe
 # Custom command for CMakeFiles/NightlyStart
 
 build CMakeFiles/NightlyStart | ${cmake_ninja_workdir}CMakeFiles/NightlyStart: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Start -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Start -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -624,7 +656,7 @@ build CMakeFiles/NightlyStart | ${cmake_ninja_workdir}CMakeFiles/NightlyStart: C
 # Custom command for CMakeFiles/NightlyUpdate
 
 build CMakeFiles/NightlyUpdate | ${cmake_ninja_workdir}CMakeFiles/NightlyUpdate: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Update -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Update -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -632,7 +664,7 @@ build CMakeFiles/NightlyUpdate | ${cmake_ninja_workdir}CMakeFiles/NightlyUpdate:
 # Custom command for CMakeFiles/NightlyConfigure
 
 build CMakeFiles/NightlyConfigure | ${cmake_ninja_workdir}CMakeFiles/NightlyConfigure: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Configure -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Configure -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -640,7 +672,7 @@ build CMakeFiles/NightlyConfigure | ${cmake_ninja_workdir}CMakeFiles/NightlyConf
 # Custom command for CMakeFiles/NightlyBuild
 
 build CMakeFiles/NightlyBuild | ${cmake_ninja_workdir}CMakeFiles/NightlyBuild: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Build -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Build -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -648,7 +680,7 @@ build CMakeFiles/NightlyBuild | ${cmake_ninja_workdir}CMakeFiles/NightlyBuild: C
 # Custom command for CMakeFiles/NightlyTest
 
 build CMakeFiles/NightlyTest | ${cmake_ninja_workdir}CMakeFiles/NightlyTest: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Test -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Test -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -656,7 +688,7 @@ build CMakeFiles/NightlyTest | ${cmake_ninja_workdir}CMakeFiles/NightlyTest: CUS
 # Custom command for CMakeFiles/NightlyCoverage
 
 build CMakeFiles/NightlyCoverage | ${cmake_ninja_workdir}CMakeFiles/NightlyCoverage: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Coverage -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Coverage -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -664,7 +696,7 @@ build CMakeFiles/NightlyCoverage | ${cmake_ninja_workdir}CMakeFiles/NightlyCover
 # Custom command for CMakeFiles/NightlyMemCheck
 
 build CMakeFiles/NightlyMemCheck | ${cmake_ninja_workdir}CMakeFiles/NightlyMemCheck: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=MemCheck -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=MemCheck -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -672,7 +704,7 @@ build CMakeFiles/NightlyMemCheck | ${cmake_ninja_workdir}CMakeFiles/NightlyMemCh
 # Custom command for CMakeFiles/NightlySubmit
 
 build CMakeFiles/NightlySubmit | ${cmake_ninja_workdir}CMakeFiles/NightlySubmit: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Submit -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Nightly -DACTIONS=Submit -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -680,7 +712,7 @@ build CMakeFiles/NightlySubmit | ${cmake_ninja_workdir}CMakeFiles/NightlySubmit:
 # Custom command for CMakeFiles/ExperimentalStart
 
 build CMakeFiles/ExperimentalStart | ${cmake_ninja_workdir}CMakeFiles/ExperimentalStart: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Start -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Start -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -688,7 +720,7 @@ build CMakeFiles/ExperimentalStart | ${cmake_ninja_workdir}CMakeFiles/Experiment
 # Custom command for CMakeFiles/ExperimentalUpdate
 
 build CMakeFiles/ExperimentalUpdate | ${cmake_ninja_workdir}CMakeFiles/ExperimentalUpdate: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Update -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Update -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -696,7 +728,7 @@ build CMakeFiles/ExperimentalUpdate | ${cmake_ninja_workdir}CMakeFiles/Experimen
 # Custom command for CMakeFiles/ExperimentalConfigure
 
 build CMakeFiles/ExperimentalConfigure | ${cmake_ninja_workdir}CMakeFiles/ExperimentalConfigure: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Configure -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Configure -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -704,7 +736,7 @@ build CMakeFiles/ExperimentalConfigure | ${cmake_ninja_workdir}CMakeFiles/Experi
 # Custom command for CMakeFiles/ExperimentalBuild
 
 build CMakeFiles/ExperimentalBuild | ${cmake_ninja_workdir}CMakeFiles/ExperimentalBuild: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Build -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Build -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -712,7 +744,7 @@ build CMakeFiles/ExperimentalBuild | ${cmake_ninja_workdir}CMakeFiles/Experiment
 # Custom command for CMakeFiles/ExperimentalTest
 
 build CMakeFiles/ExperimentalTest | ${cmake_ninja_workdir}CMakeFiles/ExperimentalTest: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Test -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Test -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -720,7 +752,7 @@ build CMakeFiles/ExperimentalTest | ${cmake_ninja_workdir}CMakeFiles/Experimenta
 # Custom command for CMakeFiles/ExperimentalCoverage
 
 build CMakeFiles/ExperimentalCoverage | ${cmake_ninja_workdir}CMakeFiles/ExperimentalCoverage: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Coverage -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Coverage -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -728,7 +760,7 @@ build CMakeFiles/ExperimentalCoverage | ${cmake_ninja_workdir}CMakeFiles/Experim
 # Custom command for CMakeFiles/ExperimentalMemCheck
 
 build CMakeFiles/ExperimentalMemCheck | ${cmake_ninja_workdir}CMakeFiles/ExperimentalMemCheck: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=MemCheck -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=MemCheck -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -736,7 +768,7 @@ build CMakeFiles/ExperimentalMemCheck | ${cmake_ninja_workdir}CMakeFiles/Experim
 # Custom command for CMakeFiles/ExperimentalSubmit
 
 build CMakeFiles/ExperimentalSubmit | ${cmake_ninja_workdir}CMakeFiles/ExperimentalSubmit: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Submit -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Experimental -DACTIONS=Submit -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -744,7 +776,7 @@ build CMakeFiles/ExperimentalSubmit | ${cmake_ninja_workdir}CMakeFiles/Experimen
 # Custom command for CMakeFiles/ContinuousStart
 
 build CMakeFiles/ContinuousStart | ${cmake_ninja_workdir}CMakeFiles/ContinuousStart: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Start -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Start -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -752,7 +784,7 @@ build CMakeFiles/ContinuousStart | ${cmake_ninja_workdir}CMakeFiles/ContinuousSt
 # Custom command for CMakeFiles/ContinuousUpdate
 
 build CMakeFiles/ContinuousUpdate | ${cmake_ninja_workdir}CMakeFiles/ContinuousUpdate: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Update -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Update -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -760,7 +792,7 @@ build CMakeFiles/ContinuousUpdate | ${cmake_ninja_workdir}CMakeFiles/ContinuousU
 # Custom command for CMakeFiles/ContinuousConfigure
 
 build CMakeFiles/ContinuousConfigure | ${cmake_ninja_workdir}CMakeFiles/ContinuousConfigure: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Configure -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Configure -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -768,7 +800,7 @@ build CMakeFiles/ContinuousConfigure | ${cmake_ninja_workdir}CMakeFiles/Continuo
 # Custom command for CMakeFiles/ContinuousBuild
 
 build CMakeFiles/ContinuousBuild | ${cmake_ninja_workdir}CMakeFiles/ContinuousBuild: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Build -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Build -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -776,7 +808,7 @@ build CMakeFiles/ContinuousBuild | ${cmake_ninja_workdir}CMakeFiles/ContinuousBu
 # Custom command for CMakeFiles/ContinuousTest
 
 build CMakeFiles/ContinuousTest | ${cmake_ninja_workdir}CMakeFiles/ContinuousTest: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Test -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Test -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -784,7 +816,7 @@ build CMakeFiles/ContinuousTest | ${cmake_ninja_workdir}CMakeFiles/ContinuousTes
 # Custom command for CMakeFiles/ContinuousCoverage
 
 build CMakeFiles/ContinuousCoverage | ${cmake_ninja_workdir}CMakeFiles/ContinuousCoverage: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Coverage -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Coverage -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -792,7 +824,7 @@ build CMakeFiles/ContinuousCoverage | ${cmake_ninja_workdir}CMakeFiles/Continuou
 # Custom command for CMakeFiles/ContinuousMemCheck
 
 build CMakeFiles/ContinuousMemCheck | ${cmake_ninja_workdir}CMakeFiles/ContinuousMemCheck: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=MemCheck -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=MemCheck -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 
@@ -800,7 +832,7 @@ build CMakeFiles/ContinuousMemCheck | ${cmake_ninja_workdir}CMakeFiles/Continuou
 # Custom command for CMakeFiles/ContinuousSubmit
 
 build CMakeFiles/ContinuousSubmit | ${cmake_ninja_workdir}CMakeFiles/ContinuousSubmit: CUSTOM_COMMAND
-  COMMAND = cd /home/pc/Documents/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Submit -S CMakeFiles/CTestScript.cmake -V
+  COMMAND = cd /home/pc/slader/build && /usr/bin/ctest -DMODEL=Continuous -DACTIONS=Submit -S CMakeFiles/CTestScript.cmake -V
   pool = console
 
 # =============================================================================
@@ -814,7 +846,7 @@ build sladar_core: phony libsladar_core.a
 # =============================================================================
 
 #############################################
-# Folder: /home/pc/Documents/slader/build
+# Folder: /home/pc/slader/build
 
 build all: phony libsladar_core.a sladar sladar_verify sladar_schema_test sladar_json_test sladar_server_test
 
@@ -825,13 +857,13 @@ build all: phony libsladar_core.a sladar sladar_verify sladar_schema_test sladar
 #############################################
 # Phony target to force glob verification run.
 
-build /home/pc/Documents/slader/build/CMakeFiles/VerifyGlobs.cmake_force: phony
+build /home/pc/slader/build/CMakeFiles/VerifyGlobs.cmake_force: phony
 
 
 #############################################
 # Re-run CMake to check if globbed directories changed.
 
-build /home/pc/Documents/slader/build/CMakeFiles/cmake.verify_globs: VERIFY_GLOBS | /home/pc/Documents/slader/build/CMakeFiles/VerifyGlobs.cmake_force
+build /home/pc/slader/build/CMakeFiles/cmake.verify_globs: VERIFY_GLOBS | /home/pc/slader/build/CMakeFiles/VerifyGlobs.cmake_force
   pool = console
   restat = 1
 
@@ -839,14 +871,14 @@ build /home/pc/Documents/slader/build/CMakeFiles/cmake.verify_globs: VERIFY_GLOB
 #############################################
 # Re-run CMake if any of its inputs changed.
 
-build build.ninja /home/pc/Documents/slader/build/cmake_install.cmake /home/pc/Documents/slader/build/CTestTestfile.cmake: RERUN_CMAKE /home/pc/Documents/slader/build/CMakeFiles/cmake.verify_globs | /home/pc/Documents/slader/CMakeLists.txt /home/pc/Documents/slader/build/CMakeFiles/VerifyGlobs.cmake /home/pc/Documents/slader/web/app.js /home/pc/Documents/slader/web/index.html /home/pc/Documents/slader/web/maps/de_ancient.svg /home/pc/Documents/slader/web/maps/de_anubis.svg /home/pc/Documents/slader/web/maps/de_cache.svg /home/pc/Documents/slader/web/maps/de_dust2.svg /home/pc/Documents/slader/web/maps/de_inferno.svg /home/pc/Documents/slader/web/maps/de_mirage.svg /home/pc/Documents/slader/web/maps/de_nuke.svg /home/pc/Documents/slader/web/styles.css /usr/share/cmake-4.2/Modules/CMakeCXXInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CTest.cmake /usr/share/cmake-4.2/Modules/CTestTargets.cmake /usr/share/cmake-4.2/Modules/CTestUseLaunchers.cmake /usr/share/cmake-4.2/Modules/CheckCXXSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFileCXX.cmake /usr/share/cmake-4.2/Modules/CheckLibraryExists.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/DartConfiguration.tcl.in /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindThreads.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCXXLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Templates/CTestScript.cmake.in CMakeCache.txt CMakeFiles/4.2.3/CMakeCXXCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake
+build build.ninja /home/pc/slader/build/cmake_install.cmake /home/pc/slader/build/CTestTestfile.cmake: RERUN_CMAKE /home/pc/slader/build/CMakeFiles/cmake.verify_globs | /home/pc/slader/CMakeLists.txt /home/pc/slader/build/CMakeFiles/VerifyGlobs.cmake /home/pc/slader/web/app.js /home/pc/slader/web/index.html /home/pc/slader/web/maps/de_ancient.svg /home/pc/slader/web/maps/de_anubis.svg /home/pc/slader/web/maps/de_cache.svg /home/pc/slader/web/maps/de_dust2.svg /home/pc/slader/web/maps/de_inferno.svg /home/pc/slader/web/maps/de_mirage.svg /home/pc/slader/web/maps/de_nuke.svg /home/pc/slader/web/styles.css /usr/share/cmake-4.2/Modules/CMakeCXXCompiler.cmake.in /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp /usr/share/cmake-4.2/Modules/CMakeCXXInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeCompilerIdDetection.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCXXCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerABI.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerId.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerSupport.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineSystem.cmake /usr/share/cmake-4.2/Modules/CMakeFindBinUtils.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakeNinjaFindMake.cmake /usr/share/cmake-4.2/Modules/CMakeParseImplicitIncludeInfo.cmake /usr/share/cmake-4.2/Modules/CMakeParseImplicitLinkInfo.cmake /usr/share/cmake-4.2/Modules/CMakeParseLibraryArchitecture.cmake /usr/share/cmake-4.2/Modules/CMakeSystem.cmake.in /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CMakeTestCXXCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeTestCompilerCommon.cmake /usr/share/cmake-4.2/Modules/CTest.cmake /usr/share/cmake-4.2/Modules/CTestTargets.cmake /usr/share/cmake-4.2/Modules/CTestUseLaunchers.cmake /usr/share/cmake-4.2/Modules/CheckCXXSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFileCXX.cmake /usr/share/cmake-4.2/Modules/CheckLibraryExists.cmake /usr/share/cmake-4.2/Modules/Compiler/ADSP-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/ARMCC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/ARMClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/AppleClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Borland-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompilerInternal.cmake /usr/share/cmake-4.2/Modules/Compiler/Compaq-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Cray-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/CrayClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Diab-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Embarcadero-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Fujitsu-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/FujitsuClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GHS-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-CXX-CXXImportStd.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-FindBinUtils.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/Compiler/HP-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IAR-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IBMCPP-CXX-DetermineVersionInternal.cmake /usr/share/cmake-4.2/Modules/Compiler/IBMClang-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Intel-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IntelLLVM-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/LCC-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/MSVC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/NVHPC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/NVIDIA-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/OpenWatcom-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/OrangeC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/PGI-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/PathScale-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Renesas-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SCO-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SunPro-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TI-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TIClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Tasking-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/VisualAge-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Watcom-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/XL-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/XLClang-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/zOS-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/DartConfiguration.tcl.in /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindThreads.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCXXLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeDetermineLinkerId.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeInspectCXXLinker.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Internal/FeatureTesting.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Determine-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Templates/CTestScript.cmake.in CMakeCache.txt CMakeFiles/4.2.3/CMakeCXXCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake
   pool = console
 
 
 #############################################
 # A missing CMake input file is not an error.
 
-build /home/pc/Documents/slader/CMakeLists.txt /home/pc/Documents/slader/build/CMakeFiles/VerifyGlobs.cmake /home/pc/Documents/slader/web/app.js /home/pc/Documents/slader/web/index.html /home/pc/Documents/slader/web/maps/de_ancient.svg /home/pc/Documents/slader/web/maps/de_anubis.svg /home/pc/Documents/slader/web/maps/de_cache.svg /home/pc/Documents/slader/web/maps/de_dust2.svg /home/pc/Documents/slader/web/maps/de_inferno.svg /home/pc/Documents/slader/web/maps/de_mirage.svg /home/pc/Documents/slader/web/maps/de_nuke.svg /home/pc/Documents/slader/web/styles.css /usr/share/cmake-4.2/Modules/CMakeCXXInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CTest.cmake /usr/share/cmake-4.2/Modules/CTestTargets.cmake /usr/share/cmake-4.2/Modules/CTestUseLaunchers.cmake /usr/share/cmake-4.2/Modules/CheckCXXSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFileCXX.cmake /usr/share/cmake-4.2/Modules/CheckLibraryExists.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/DartConfiguration.tcl.in /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindThreads.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCXXLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Templates/CTestScript.cmake.in CMakeCache.txt CMakeFiles/4.2.3/CMakeCXXCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake: phony
+build /home/pc/slader/CMakeLists.txt /home/pc/slader/build/CMakeFiles/VerifyGlobs.cmake /home/pc/slader/web/app.js /home/pc/slader/web/index.html /home/pc/slader/web/maps/de_ancient.svg /home/pc/slader/web/maps/de_anubis.svg /home/pc/slader/web/maps/de_cache.svg /home/pc/slader/web/maps/de_dust2.svg /home/pc/slader/web/maps/de_inferno.svg /home/pc/slader/web/maps/de_mirage.svg /home/pc/slader/web/maps/de_nuke.svg /home/pc/slader/web/styles.css /usr/share/cmake-4.2/Modules/CMakeCXXCompiler.cmake.in /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp /usr/share/cmake-4.2/Modules/CMakeCXXInformation.cmake /usr/share/cmake-4.2/Modules/CMakeCommonLanguageInclude.cmake /usr/share/cmake-4.2/Modules/CMakeCompilerIdDetection.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCXXCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerABI.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerId.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineCompilerSupport.cmake /usr/share/cmake-4.2/Modules/CMakeDetermineSystem.cmake /usr/share/cmake-4.2/Modules/CMakeFindBinUtils.cmake /usr/share/cmake-4.2/Modules/CMakeGenericSystem.cmake /usr/share/cmake-4.2/Modules/CMakeInitializeConfigs.cmake /usr/share/cmake-4.2/Modules/CMakeLanguageInformation.cmake /usr/share/cmake-4.2/Modules/CMakeNinjaFindMake.cmake /usr/share/cmake-4.2/Modules/CMakeParseImplicitIncludeInfo.cmake /usr/share/cmake-4.2/Modules/CMakeParseImplicitLinkInfo.cmake /usr/share/cmake-4.2/Modules/CMakeParseLibraryArchitecture.cmake /usr/share/cmake-4.2/Modules/CMakeSystem.cmake.in /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInformation.cmake /usr/share/cmake-4.2/Modules/CMakeSystemSpecificInitialize.cmake /usr/share/cmake-4.2/Modules/CMakeTestCXXCompiler.cmake /usr/share/cmake-4.2/Modules/CMakeTestCompilerCommon.cmake /usr/share/cmake-4.2/Modules/CTest.cmake /usr/share/cmake-4.2/Modules/CTestTargets.cmake /usr/share/cmake-4.2/Modules/CTestUseLaunchers.cmake /usr/share/cmake-4.2/Modules/CheckCXXSourceCompiles.cmake /usr/share/cmake-4.2/Modules/CheckIncludeFileCXX.cmake /usr/share/cmake-4.2/Modules/CheckLibraryExists.cmake /usr/share/cmake-4.2/Modules/Compiler/ADSP-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/ARMCC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/ARMClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/AppleClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Borland-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/CMakeCommonCompilerMacros.cmake /usr/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Clang-DetermineCompilerInternal.cmake /usr/share/cmake-4.2/Modules/Compiler/Compaq-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Cray-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/CrayClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Diab-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Embarcadero-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Fujitsu-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/FujitsuClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GHS-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-CXX-CXXImportStd.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU-FindBinUtils.cmake /usr/share/cmake-4.2/Modules/Compiler/GNU.cmake /usr/share/cmake-4.2/Modules/Compiler/HP-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IAR-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IBMCPP-CXX-DetermineVersionInternal.cmake /usr/share/cmake-4.2/Modules/Compiler/IBMClang-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Intel-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/IntelLLVM-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/LCC-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/MSVC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/NVHPC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/NVIDIA-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/OpenWatcom-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/OrangeC-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/PGI-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/PathScale-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Renesas-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SCO-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/SunPro-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TI-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/TIClang-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Tasking-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/VisualAge-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/Watcom-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/XL-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/XLClang-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/Compiler/zOS-CXX-DetermineCompiler.cmake /usr/share/cmake-4.2/Modules/DartConfiguration.tcl.in /usr/share/cmake-4.2/Modules/FindPackageHandleStandardArgs.cmake /usr/share/cmake-4.2/Modules/FindPackageMessage.cmake /usr/share/cmake-4.2/Modules/FindThreads.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCXXLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeCommonLinkerInformation.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeDetermineLinkerId.cmake /usr/share/cmake-4.2/Modules/Internal/CMakeInspectCXXLinker.cmake /usr/share/cmake-4.2/Modules/Internal/CheckSourceCompiles.cmake /usr/share/cmake-4.2/Modules/Internal/FeatureTesting.cmake /usr/share/cmake-4.2/Modules/Linker/GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linker/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Determine-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU-CXX.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-GNU.cmake /usr/share/cmake-4.2/Modules/Platform/Linux-Initialize.cmake /usr/share/cmake-4.2/Modules/Platform/Linux.cmake /usr/share/cmake-4.2/Modules/Platform/UnixPaths.cmake /usr/share/cmake-4.2/Templates/CTestScript.cmake.in CMakeCache.txt CMakeFiles/4.2.3/CMakeCXXCompiler.cmake CMakeFiles/4.2.3/CMakeSystem.cmake: phony
 
 
 #############################################

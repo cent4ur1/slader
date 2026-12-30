@@ -20,6 +20,7 @@ events:
     names:
       - "uname"
     candidate_directories:
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -31,8 +32,8 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     searched_directories:
+      - "/home/pc/.cargo/bin/uname"
       - "/home/pc/.opencode/bin/uname"
       - "/usr/local/sbin/uname"
       - "/usr/local/bin/uname"
@@ -40,6 +41,7 @@ events:
     found: "/usr/bin/uname"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -51,7 +53,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "message-v1"
     backtrace:
@@ -80,6 +81,7 @@ events:
       - "ninja"
       - "samu"
     candidate_directories:
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -91,8 +93,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     searched_directories:
+      - "/home/pc/.cargo/bin/ninja-build"
+      - "/home/pc/.cargo/bin/ninja"
+      - "/home/pc/.cargo/bin/samu"
       - "/home/pc/.opencode/bin/ninja-build"
       - "/home/pc/.opencode/bin/ninja"
       - "/home/pc/.opencode/bin/samu"
@@ -109,6 +113,7 @@ events:
     found: "/usr/bin/ninja"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -120,7 +125,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -150,6 +154,7 @@ events:
       - "icx"
       - "clang++"
     candidate_directories:
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -161,8 +166,8 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     searched_directories:
+      - "/home/pc/.cargo/bin/c++"
       - "/home/pc/.opencode/bin/c++"
       - "/usr/local/sbin/c++"
       - "/usr/local/bin/c++"
@@ -170,6 +175,7 @@ events:
     found: "/usr/bin/c++"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -181,7 +187,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -209,6 +214,7 @@ events:
     found: "/usr/share/cmake-4.2/Modules/CMakeCXXCompilerId.cpp.in"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -220,7 +226,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "message-v1"
     backtrace:
@@ -241,7 +246,7 @@ events:
       Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "a.out"
       
       The CXX compiler identification is GNU, found in:
-        /home/pc/Documents/slader/build/CMakeFiles/4.2.3/CompilerIdCXX/a.out
+        /home/pc/slader/build/CMakeFiles/4.2.3/CompilerIdCXX/a.out
       
   -
     kind: "find-v1"
@@ -264,6 +269,7 @@ events:
       - "ar"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -274,10 +280,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     found: "/usr/bin/ar"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -289,7 +295,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -311,6 +316,7 @@ events:
       - "ranlib"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -321,10 +327,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     found: "/usr/bin/ranlib"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -336,7 +342,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -358,6 +363,7 @@ events:
       - "strip"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -368,10 +374,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     found: "/usr/bin/strip"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -383,7 +389,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -405,6 +410,7 @@ events:
       - "ld"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -415,10 +421,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     found: "/usr/bin/ld"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -430,7 +436,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -452,6 +457,7 @@ events:
       - "nm"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -462,10 +468,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     found: "/usr/bin/nm"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -477,7 +483,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -499,6 +504,7 @@ events:
       - "objdump"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -509,10 +515,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     found: "/usr/bin/objdump"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -524,7 +530,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -546,6 +551,7 @@ events:
       - "objcopy"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -556,10 +562,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     found: "/usr/bin/objcopy"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -571,7 +577,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -593,6 +598,7 @@ events:
       - "readelf"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -603,10 +609,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     found: "/usr/bin/readelf"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -618,7 +624,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -640,6 +645,7 @@ events:
       - "dlltool"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -650,9 +656,9 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     searched_directories:
       - "/usr/bin/dlltool"
+      - "/home/pc/.cargo/bin/dlltool"
       - "/home/pc/.opencode/bin/dlltool"
       - "/usr/local/sbin/dlltool"
       - "/usr/local/bin/dlltool"
@@ -663,10 +669,10 @@ events:
       - "/usr/local/games/dlltool"
       - "/snap/bin/dlltool"
       - "/home/pc/.dotnet/tools/dlltool"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/dlltool"
     found: false
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -678,7 +684,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -700,6 +705,7 @@ events:
       - "addr2line"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -710,10 +716,10 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     found: "/usr/bin/addr2line"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -725,7 +731,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -747,6 +752,7 @@ events:
       - "tapi"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -757,9 +763,9 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     searched_directories:
       - "/usr/bin/tapi"
+      - "/home/pc/.cargo/bin/tapi"
       - "/home/pc/.opencode/bin/tapi"
       - "/usr/local/sbin/tapi"
       - "/usr/local/bin/tapi"
@@ -770,10 +776,10 @@ events:
       - "/usr/local/games/tapi"
       - "/snap/bin/tapi"
       - "/home/pc/.dotnet/tools/tapi"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/tapi"
     found: false
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -785,7 +791,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -810,6 +815,7 @@ events:
       - "gcc-ar"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -820,9 +826,9 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     searched_directories:
       - "/usr/bin/gcc-ar-15.2"
+      - "/home/pc/.cargo/bin/gcc-ar-15.2"
       - "/home/pc/.opencode/bin/gcc-ar-15.2"
       - "/usr/local/sbin/gcc-ar-15.2"
       - "/usr/local/bin/gcc-ar-15.2"
@@ -833,10 +839,10 @@ events:
       - "/usr/local/games/gcc-ar-15.2"
       - "/snap/bin/gcc-ar-15.2"
       - "/home/pc/.dotnet/tools/gcc-ar-15.2"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/gcc-ar-15.2"
     found: "/usr/bin/gcc-ar-15"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -848,7 +854,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "find-v1"
     backtrace:
@@ -873,6 +878,7 @@ events:
       - "gcc-ranlib"
     candidate_directories:
       - "/usr/bin/"
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -883,9 +889,9 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
     searched_directories:
       - "/usr/bin/gcc-ranlib-15.2"
+      - "/home/pc/.cargo/bin/gcc-ranlib-15.2"
       - "/home/pc/.opencode/bin/gcc-ranlib-15.2"
       - "/usr/local/sbin/gcc-ranlib-15.2"
       - "/usr/local/bin/gcc-ranlib-15.2"
@@ -896,10 +902,10 @@ events:
       - "/usr/local/games/gcc-ranlib-15.2"
       - "/snap/bin/gcc-ranlib-15.2"
       - "/home/pc/.dotnet/tools/gcc-ranlib-15.2"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/gcc-ranlib-15.2"
     found: "/usr/bin/gcc-ranlib-15"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -911,7 +917,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
   -
     kind: "try_compile-v1"
     backtrace:
@@ -921,8 +926,8 @@ events:
     checks:
       - "Detecting CXX compiler ABI info"
     directories:
-      source: "/home/pc/Documents/slader/build/CMakeFiles/CMakeScratch/TryCompile-A0wn7c"
-      binary: "/home/pc/Documents/slader/build/CMakeFiles/CMakeScratch/TryCompile-A0wn7c"
+      source: "/home/pc/slader/build/CMakeFiles/CMakeScratch/TryCompile-TRiuwX"
+      binary: "/home/pc/slader/build/CMakeFiles/CMakeScratch/TryCompile-TRiuwX"
     cmakeVariables:
       CMAKE_CXX_FLAGS: ""
       CMAKE_CXX_FLAGS_DEBUG: "-g"
@@ -932,10 +937,10 @@ events:
       variable: "CMAKE_CXX_ABI_COMPILED"
       cached: true
       stdout: |
-        Change Dir: '/home/pc/Documents/slader/build/CMakeFiles/CMakeScratch/TryCompile-A0wn7c'
+        Change Dir: '/home/pc/slader/build/CMakeFiles/CMakeScratch/TryCompile-TRiuwX'
         
-        Run Build Command(s): /usr/bin/ninja -v cmTC_d6a4f
-        [1/2] /usr/bin/c++   -v -o CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp
+        Run Build Command(s): /usr/bin/ninja -v cmTC_59145
+        [1/2] /usr/bin/c++   -v -o CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp
         Using built-in specs.
         COLLECT_GCC=/usr/bin/c++
         OFFLOAD_TARGET_NAMES=nvptx-none:amdgcn-amdhsa
@@ -945,8 +950,8 @@ events:
         Thread model: posix
         Supported LTO compression algorithms: zlib zstd
         gcc version 15.2.0 (Ubuntu 15.2.0-16ubuntu1) 
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_d6a4f.dir/'
-         /usr/libexec/gcc/x86_64-linux-gnu/15/cc1plus -quiet -v -imultiarch x86_64-linux-gnu -D_GNU_SOURCE /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_d6a4f.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mtune=generic -march=x86-64 -version -fasynchronous-unwind-tables -fstack-protector-strong -Wformat -Wformat-security -fstack-clash-protection -fcf-protection -fzero-init-padding-bits=all -Wbidi-chars=any -o /tmp/ccku68pl.s
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_59145.dir/'
+         /usr/libexec/gcc/x86_64-linux-gnu/15/cc1plus -quiet -v -imultiarch x86_64-linux-gnu -D_GNU_SOURCE /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_59145.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mtune=generic -march=x86-64 -version -fasynchronous-unwind-tables -fstack-protector-strong -Wformat -Wformat-security -fstack-clash-protection -fcf-protection -fzero-init-padding-bits=all -Wbidi-chars=any -o /tmp/ccvtiaeZ.s
         GNU C++17 (Ubuntu 15.2.0-16ubuntu1) version 15.2.0 (x86_64-linux-gnu)
         	compiled by GNU C version 15.2.0, GMP version 6.3.0, MPFR version 4.2.2, MPC version 1.3.1, isl version isl-0.27-GMP
         
@@ -967,13 +972,13 @@ events:
          /usr/include
         End of search list.
         Compiler executable checksum: b661a74662ad7cf413c4193391ab5290
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_d6a4f.dir/'
-         /usr/bin/x86_64-linux-gnu-as -v --64 -o CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccku68pl.s
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_59145.dir/'
+         /usr/bin/x86_64-linux-gnu-as -v --64 -o CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccvtiaeZ.s
         GNU assembler version 2.46 (x86_64-linux-gnu) using BFD version (GNU Binutils for Ubuntu) 2.46
         COMPILER_PATH=/usr/libexec/gcc/x86_64-linux-gnu/15/:/usr/libexec/gcc/x86_64-linux-gnu/15/:/usr/libexec/gcc/x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/15/:/usr/lib/gcc/x86_64-linux-gnu/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-linux-gnu/15/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib/:/lib/x86_64-linux-gnu/:/lib/../lib/:/usr/lib/x86_64-linux-gnu/:/usr/lib/../lib/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../:/lib/:/usr/lib/
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.'
-        [2/2] : && /usr/bin/c++  -v -Wl,-v CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_d6a4f   && :
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.'
+        [2/2] : && /usr/bin/c++  -v -Wl,-v CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_59145   && :
         Using built-in specs.
         COLLECT_GCC=/usr/bin/c++
         COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper
@@ -986,12 +991,12 @@ events:
         gcc version 15.2.0 (Ubuntu 15.2.0-16ubuntu1) 
         COMPILER_PATH=/usr/libexec/gcc/x86_64-linux-gnu/15/:/usr/libexec/gcc/x86_64-linux-gnu/15/:/usr/libexec/gcc/x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/15/:/usr/lib/gcc/x86_64-linux-gnu/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-linux-gnu/15/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib/:/lib/x86_64-linux-gnu/:/lib/../lib/:/usr/lib/x86_64-linux-gnu/:/usr/lib/../lib/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../:/lib/:/usr/lib/
-        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_d6a4f' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_d6a4f.'
-         /usr/libexec/gcc/x86_64-linux-gnu/15/collect2 -plugin /usr/libexec/gcc/x86_64-linux-gnu/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper -plugin-opt=-fresolution=/tmp/cc48o3S9.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_d6a4f /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/15 -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o
+        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_59145' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_59145.'
+         /usr/libexec/gcc/x86_64-linux-gnu/15/collect2 -plugin /usr/libexec/gcc/x86_64-linux-gnu/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccrLllcc.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_59145 /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/15 -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o
         collect2 version 15.2.0
-        /usr/bin/ld -plugin /usr/libexec/gcc/x86_64-linux-gnu/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper -plugin-opt=-fresolution=/tmp/cc48o3S9.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_d6a4f /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/15 -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o
+        /usr/bin/ld -plugin /usr/libexec/gcc/x86_64-linux-gnu/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccrLllcc.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_59145 /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/15 -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o
         GNU ld (GNU Binutils for Ubuntu) 2.46
-        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_d6a4f' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_d6a4f.'
+        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_59145' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_59145.'
         
       exitCode: 0
   -
@@ -1032,10 +1037,10 @@ events:
       Parsed CXX implicit link information:
         link line regex: [^( *|.*[/\\])(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
         linker tool regex: [^[ 	]*(->|"|[0-9]+>[ 	-]*Build:[ 	0-9]+ ms[ 	]*)?[ 	]*(([^"]*[/\\])?(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)))("|,| |$)]
-        ignore line: [Change Dir: '/home/pc/Documents/slader/build/CMakeFiles/CMakeScratch/TryCompile-A0wn7c']
+        ignore line: [Change Dir: '/home/pc/slader/build/CMakeFiles/CMakeScratch/TryCompile-TRiuwX']
         ignore line: []
-        ignore line: [Run Build Command(s): /usr/bin/ninja -v cmTC_d6a4f]
-        ignore line: [[1/2] /usr/bin/c++   -v -o CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp]
+        ignore line: [Run Build Command(s): /usr/bin/ninja -v cmTC_59145]
+        ignore line: [[1/2] /usr/bin/c++   -v -o CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/c++]
         ignore line: [OFFLOAD_TARGET_NAMES=nvptx-none:amdgcn-amdhsa]
@@ -1045,8 +1050,8 @@ events:
         ignore line: [Thread model: posix]
         ignore line: [Supported LTO compression algorithms: zlib zstd]
         ignore line: [gcc version 15.2.0 (Ubuntu 15.2.0-16ubuntu1) ]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_d6a4f.dir/']
-        ignore line: [ /usr/libexec/gcc/x86_64-linux-gnu/15/cc1plus -quiet -v -imultiarch x86_64-linux-gnu -D_GNU_SOURCE /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_d6a4f.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mtune=generic -march=x86-64 -version -fasynchronous-unwind-tables -fstack-protector-strong -Wformat -Wformat-security -fstack-clash-protection -fcf-protection -fzero-init-padding-bits=all -Wbidi-chars=any -o /tmp/ccku68pl.s]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_59145.dir/']
+        ignore line: [ /usr/libexec/gcc/x86_64-linux-gnu/15/cc1plus -quiet -v -imultiarch x86_64-linux-gnu -D_GNU_SOURCE /usr/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_59145.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mtune=generic -march=x86-64 -version -fasynchronous-unwind-tables -fstack-protector-strong -Wformat -Wformat-security -fstack-clash-protection -fcf-protection -fzero-init-padding-bits=all -Wbidi-chars=any -o /tmp/ccvtiaeZ.s]
         ignore line: [GNU C++17 (Ubuntu 15.2.0-16ubuntu1) version 15.2.0 (x86_64-linux-gnu)]
         ignore line: [	compiled by GNU C version 15.2.0  GMP version 6.3.0  MPFR version 4.2.2  MPC version 1.3.1  isl version isl-0.27-GMP]
         ignore line: []
@@ -1067,13 +1072,13 @@ events:
         ignore line: [ /usr/include]
         ignore line: [End of search list.]
         ignore line: [Compiler executable checksum: b661a74662ad7cf413c4193391ab5290]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_d6a4f.dir/']
-        ignore line: [ /usr/bin/x86_64-linux-gnu-as -v --64 -o CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccku68pl.s]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_59145.dir/']
+        ignore line: [ /usr/bin/x86_64-linux-gnu-as -v --64 -o CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccvtiaeZ.s]
         ignore line: [GNU assembler version 2.46 (x86_64-linux-gnu) using BFD version (GNU Binutils for Ubuntu) 2.46]
         ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-linux-gnu/15/:/usr/libexec/gcc/x86_64-linux-gnu/15/:/usr/libexec/gcc/x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/15/:/usr/lib/gcc/x86_64-linux-gnu/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-linux-gnu/15/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib/:/lib/x86_64-linux-gnu/:/lib/../lib/:/usr/lib/x86_64-linux-gnu/:/usr/lib/../lib/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../:/lib/:/usr/lib/]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.']
-        ignore line: [[2/2] : && /usr/bin/c++  -v -Wl -v CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_d6a4f   && :]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.']
+        ignore line: [[2/2] : && /usr/bin/c++  -v -Wl -v CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_59145   && :]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/c++]
         ignore line: [COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper]
@@ -1086,13 +1091,13 @@ events:
         ignore line: [gcc version 15.2.0 (Ubuntu 15.2.0-16ubuntu1) ]
         ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-linux-gnu/15/:/usr/libexec/gcc/x86_64-linux-gnu/15/:/usr/libexec/gcc/x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/15/:/usr/lib/gcc/x86_64-linux-gnu/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-linux-gnu/15/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib/:/lib/x86_64-linux-gnu/:/lib/../lib/:/usr/lib/x86_64-linux-gnu/:/usr/lib/../lib/:/usr/lib/gcc/x86_64-linux-gnu/15/../../../:/lib/:/usr/lib/]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_d6a4f' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_d6a4f.']
-        link line: [ /usr/libexec/gcc/x86_64-linux-gnu/15/collect2 -plugin /usr/libexec/gcc/x86_64-linux-gnu/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper -plugin-opt=-fresolution=/tmp/cc48o3S9.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_d6a4f /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/15 -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_59145' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_59145.']
+        link line: [ /usr/libexec/gcc/x86_64-linux-gnu/15/collect2 -plugin /usr/libexec/gcc/x86_64-linux-gnu/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccrLllcc.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_59145 /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/15 -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o]
           arg [/usr/libexec/gcc/x86_64-linux-gnu/15/collect2] ==> ignore
           arg [-plugin] ==> ignore
           arg [/usr/libexec/gcc/x86_64-linux-gnu/15/liblto_plugin.so] ==> ignore
           arg [-plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper] ==> ignore
-          arg [-plugin-opt=-fresolution=/tmp/cc48o3S9.res] ==> ignore
+          arg [-plugin-opt=-fresolution=/tmp/ccrLllcc.res] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc_s] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
           arg [-plugin-opt=-pass-through=-lc] ==> ignore
@@ -1110,7 +1115,7 @@ events:
           arg [-znow] ==> ignore
           arg [-zrelro] ==> ignore
           arg [-o] ==> ignore
-          arg [cmTC_d6a4f] ==> ignore
+          arg [cmTC_59145] ==> ignore
           arg [/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o]
           arg [/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o]
           arg [/usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o]
@@ -1125,7 +1130,7 @@ events:
           arg [-L/lib] ==> dir [/lib]
           arg [-L/usr/lib] ==> dir [/usr/lib]
           arg [-v] ==> ignore
-          arg [CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
+          arg [CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
           arg [-lstdc++] ==> lib [stdc++]
           arg [-lm] ==> lib [m]
           arg [-lgcc_s] ==> lib [gcc_s]
@@ -1136,7 +1141,7 @@ events:
           arg [/usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o]
           arg [/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o]
         ignore line: [collect2 version 15.2.0]
-        ignore line: [/usr/bin/ld -plugin /usr/libexec/gcc/x86_64-linux-gnu/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper -plugin-opt=-fresolution=/tmp/cc48o3S9.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_d6a4f /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/15 -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_d6a4f.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o]
+        ignore line: [/usr/bin/ld -plugin /usr/libexec/gcc/x86_64-linux-gnu/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-linux-gnu/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccrLllcc.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_59145 /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/15/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/15 -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/15/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_59145.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/15/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crtn.o]
         linker tool for 'CXX': /usr/bin/ld
         collapse obj [/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/Scrt1.o] ==> [/usr/lib/x86_64-linux-gnu/Scrt1.o]
         collapse obj [/usr/lib/gcc/x86_64-linux-gnu/15/../../../x86_64-linux-gnu/crti.o] ==> [/usr/lib/x86_64-linux-gnu/crti.o]
@@ -1178,8 +1183,8 @@ events:
     checks:
       - "Performing Test CMAKE_HAVE_LIBC_PTHREAD"
     directories:
-      source: "/home/pc/Documents/slader/build/CMakeFiles/CMakeScratch/TryCompile-yDVe1H"
-      binary: "/home/pc/Documents/slader/build/CMakeFiles/CMakeScratch/TryCompile-yDVe1H"
+      source: "/home/pc/slader/build/CMakeFiles/CMakeScratch/TryCompile-osJ5hT"
+      binary: "/home/pc/slader/build/CMakeFiles/CMakeScratch/TryCompile-osJ5hT"
     cmakeVariables:
       CMAKE_CXX_FLAGS: ""
       CMAKE_CXX_FLAGS_DEBUG: "-g"
@@ -1188,11 +1193,11 @@ events:
       variable: "CMAKE_HAVE_LIBC_PTHREAD"
       cached: true
       stdout: |
-        Change Dir: '/home/pc/Documents/slader/build/CMakeFiles/CMakeScratch/TryCompile-yDVe1H'
+        Change Dir: '/home/pc/slader/build/CMakeFiles/CMakeScratch/TryCompile-osJ5hT'
         
-        Run Build Command(s): /usr/bin/ninja -v cmTC_12f31
-        [1/2] /usr/bin/c++ -DCMAKE_HAVE_LIBC_PTHREAD   -o CMakeFiles/cmTC_12f31.dir/src.cxx.o -c /home/pc/Documents/slader/build/CMakeFiles/CMakeScratch/TryCompile-yDVe1H/src.cxx
-        [2/2] : && /usr/bin/c++   CMakeFiles/cmTC_12f31.dir/src.cxx.o -o cmTC_12f31   && :
+        Run Build Command(s): /usr/bin/ninja -v cmTC_a19a2
+        [1/2] /usr/bin/c++ -DCMAKE_HAVE_LIBC_PTHREAD   -o CMakeFiles/cmTC_a19a2.dir/src.cxx.o -c /home/pc/slader/build/CMakeFiles/CMakeScratch/TryCompile-osJ5hT/src.cxx
+        [2/2] : && /usr/bin/c++   CMakeFiles/cmTC_a19a2.dir/src.cxx.o -o cmTC_a19a2   && :
         
       exitCode: 0
   -
@@ -1214,6 +1219,7 @@ events:
     names:
       - "git"
     candidate_directories:
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -1225,7 +1231,6 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
       - "/usr/local/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/"
@@ -1244,6 +1249,7 @@ events:
       - "/opt/sbin/"
       - "/opt/"
     searched_directories:
+      - "/home/pc/.cargo/bin/git"
       - "/home/pc/.opencode/bin/git"
       - "/usr/local/sbin/git"
       - "/usr/local/bin/git"
@@ -1251,6 +1257,7 @@ events:
     found: "/usr/bin/git"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -1262,7 +1269,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
       CMAKE_INSTALL_PREFIX: "/usr/local"
       CMAKE_SYSTEM_PREFIX_PATH:
         - "/usr/local"
@@ -1297,6 +1303,7 @@ events:
       - "cuda-memcheck"
       - "compute-sanitizer"
     candidate_directories:
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -1308,7 +1315,6 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
       - "/usr/local/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/"
@@ -1327,6 +1333,7 @@ events:
       - "/opt/sbin/"
       - "/opt/"
     searched_directories:
+      - "/home/pc/.cargo/bin/purify"
       - "/home/pc/.opencode/bin/purify"
       - "/usr/local/sbin/purify"
       - "/usr/local/bin/purify"
@@ -1338,7 +1345,6 @@ events:
       - "/usr/local/games/purify"
       - "/snap/bin/purify"
       - "/home/pc/.dotnet/tools/purify"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/purify"
       - "/usr/local/bin/purify"
       - "/usr/local/sbin/purify"
       - "/usr/local/purify"
@@ -1356,6 +1362,7 @@ events:
       - "/opt/bin/purify"
       - "/opt/sbin/purify"
       - "/opt/purify"
+      - "/home/pc/.cargo/bin/valgrind"
       - "/home/pc/.opencode/bin/valgrind"
       - "/usr/local/sbin/valgrind"
       - "/usr/local/bin/valgrind"
@@ -1367,7 +1374,6 @@ events:
       - "/usr/local/games/valgrind"
       - "/snap/bin/valgrind"
       - "/home/pc/.dotnet/tools/valgrind"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/valgrind"
       - "/usr/local/bin/valgrind"
       - "/usr/local/sbin/valgrind"
       - "/usr/local/valgrind"
@@ -1385,6 +1391,7 @@ events:
       - "/opt/bin/valgrind"
       - "/opt/sbin/valgrind"
       - "/opt/valgrind"
+      - "/home/pc/.cargo/bin/boundscheck"
       - "/home/pc/.opencode/bin/boundscheck"
       - "/usr/local/sbin/boundscheck"
       - "/usr/local/bin/boundscheck"
@@ -1396,7 +1403,6 @@ events:
       - "/usr/local/games/boundscheck"
       - "/snap/bin/boundscheck"
       - "/home/pc/.dotnet/tools/boundscheck"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/boundscheck"
       - "/usr/local/bin/boundscheck"
       - "/usr/local/sbin/boundscheck"
       - "/usr/local/boundscheck"
@@ -1414,6 +1420,7 @@ events:
       - "/opt/bin/boundscheck"
       - "/opt/sbin/boundscheck"
       - "/opt/boundscheck"
+      - "/home/pc/.cargo/bin/drmemory"
       - "/home/pc/.opencode/bin/drmemory"
       - "/usr/local/sbin/drmemory"
       - "/usr/local/bin/drmemory"
@@ -1425,7 +1432,6 @@ events:
       - "/usr/local/games/drmemory"
       - "/snap/bin/drmemory"
       - "/home/pc/.dotnet/tools/drmemory"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/drmemory"
       - "/usr/local/bin/drmemory"
       - "/usr/local/sbin/drmemory"
       - "/usr/local/drmemory"
@@ -1443,6 +1449,7 @@ events:
       - "/opt/bin/drmemory"
       - "/opt/sbin/drmemory"
       - "/opt/drmemory"
+      - "/home/pc/.cargo/bin/cuda-memcheck"
       - "/home/pc/.opencode/bin/cuda-memcheck"
       - "/usr/local/sbin/cuda-memcheck"
       - "/usr/local/bin/cuda-memcheck"
@@ -1454,7 +1461,6 @@ events:
       - "/usr/local/games/cuda-memcheck"
       - "/snap/bin/cuda-memcheck"
       - "/home/pc/.dotnet/tools/cuda-memcheck"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/cuda-memcheck"
       - "/usr/local/bin/cuda-memcheck"
       - "/usr/local/sbin/cuda-memcheck"
       - "/usr/local/cuda-memcheck"
@@ -1472,6 +1478,7 @@ events:
       - "/opt/bin/cuda-memcheck"
       - "/opt/sbin/cuda-memcheck"
       - "/opt/cuda-memcheck"
+      - "/home/pc/.cargo/bin/compute-sanitizer"
       - "/home/pc/.opencode/bin/compute-sanitizer"
       - "/usr/local/sbin/compute-sanitizer"
       - "/usr/local/bin/compute-sanitizer"
@@ -1483,7 +1490,6 @@ events:
       - "/usr/local/games/compute-sanitizer"
       - "/snap/bin/compute-sanitizer"
       - "/home/pc/.dotnet/tools/compute-sanitizer"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/compute-sanitizer"
       - "/usr/local/bin/compute-sanitizer"
       - "/usr/local/sbin/compute-sanitizer"
       - "/usr/local/compute-sanitizer"
@@ -1504,6 +1510,7 @@ events:
     found: false
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -1515,7 +1522,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
       CMAKE_INSTALL_PREFIX: "/usr/local"
       CMAKE_SYSTEM_PREFIX_PATH:
         - "/usr/local"
@@ -1545,6 +1551,7 @@ events:
     names:
       - "gcov"
     candidate_directories:
+      - "/home/pc/.cargo/bin/"
       - "/home/pc/.opencode/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/bin/"
@@ -1556,7 +1563,6 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/home/pc/.dotnet/tools/"
-      - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023/"
       - "/usr/local/bin/"
       - "/usr/local/sbin/"
       - "/usr/local/"
@@ -1575,6 +1581,7 @@ events:
       - "/opt/sbin/"
       - "/opt/"
     searched_directories:
+      - "/home/pc/.cargo/bin/gcov"
       - "/home/pc/.opencode/bin/gcov"
       - "/usr/local/sbin/gcov"
       - "/usr/local/bin/gcov"
@@ -1582,6 +1589,7 @@ events:
     found: "/usr/bin/gcov"
     search_context:
       ENV{PATH}:
+        - "/home/pc/.cargo/bin"
         - "/home/pc/.opencode/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
@@ -1593,7 +1601,6 @@ events:
         - "/usr/local/games"
         - "/snap/bin"
         - "/home/pc/.dotnet/tools"
-        - "/home/pc/.cache/opencode/bin/ripgrep/16.0.0-a60f4ad2206cb023"
       CMAKE_INSTALL_PREFIX: "/usr/local"
       CMAKE_SYSTEM_PREFIX_PATH:
         - "/usr/local"

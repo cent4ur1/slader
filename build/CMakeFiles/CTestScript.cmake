@@ -5,8 +5,8 @@
 cmake_minimum_required(VERSION 4.2.3)
 
 # CTest Start Step
-set(CTEST_SOURCE_DIRECTORY "/home/pc/Documents/slader")
-set(CTEST_BINARY_DIRECTORY "/home/pc/Documents/slader/build")
+set(CTEST_SOURCE_DIRECTORY "/home/pc/slader")
+set(CTEST_BINARY_DIRECTORY "/home/pc/slader/build")
 
 # CTest Update Step
 set(CTEST_UPDATE_COMMAND "/usr/bin/git")

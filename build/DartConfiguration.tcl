@@ -4,8 +4,8 @@
 
 
 # Configuration directories and files
-SourceDirectory: /home/pc/Documents/slader
-BuildDirectory: /home/pc/Documents/slader/build
+SourceDirectory: /home/pc/slader
+BuildDirectory: /home/pc/slader/build
 
 # Where to place the cost data store
 CostDataFile: 
@@ -27,7 +27,7 @@ SubmitInactivityTimeout:
 NightlyStartTime: 00:00:00 EDT
 
 # Commands for the build/test/submit cycle
-ConfigureCommand: "/usr/bin/cmake" "/home/pc/Documents/slader"
+ConfigureCommand: "/usr/bin/cmake" "/home/pc/slader"
 MakeCommand: /usr/bin/cmake --build . --config "${CTEST_CONFIGURATION_TYPE}"
 DefaultCTestConfigurationType: Release
 
