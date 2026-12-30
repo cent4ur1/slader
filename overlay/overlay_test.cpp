@@ -1,10 +1,17 @@
+#include "cairo_box_renderer.h"
 #include "control_ipc.h"
+#include "direct_source.h"
 #include "options.h"
 #include "overlay_web.h"
+#include "render_config.h"
 #include "settings_store.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <map>
+#include <memory>
 #include <string>
 #include <sys/stat.h>
 #include <thread>
@@ -107,10 +114,30 @@ void test_cli_arguments() {
         bool help = false;
         check(parse_args({"sladar-overlay"}, options, error, help), "default args succeed");
         check(!help && options.url == default_url && options.backend == backend_preference::auto_detect &&
-                  options.command == remote_command::none && !options.start_menu_hidden && !options.geometry &&
-                  !options.monitor && options.memory_limit_mb == 0 && !options.socket_path.empty() &&
+                  options.command == remote_command::none && !options.source_override && !options.poll_ms_override &&
+                  !options.start_menu_hidden && !options.geometry && !options.monitor &&
+                  options.memory_limit_mb == 0 && !options.socket_path.empty() &&
                   options.hotkey.label == default_hotkey,
               "default options open ImGui menu immediately with full-monitor click-through overlay");
+    }
+    {
+        overlay_options options;
+        std::string error;
+        bool help = false;
+        check(parse_args({"sladar-overlay", "--source", "memory", "--poll-ms", "6"}, options, error, help),
+              "--source memory and --poll-ms 6 succeed");
+        check(options.source_override == data_source_mode::memory && options.poll_ms_override == 6U,
+              "--source memory and --poll-ms populate overrides");
+        options = overlay_options{};
+        check(parse_args({"sladar-overlay", "--source", "web"}, options, error, help) &&
+                  options.source_override == data_source_mode::web,
+              "--source web populates web override");
+        check(!parse_args({"sladar-overlay", "--source", "magic"}, options, error, help),
+              "reject invalid --source mode");
+        check(!parse_args({"sladar-overlay", "--poll-ms", "1"}, options, error, help),
+              "reject --poll-ms below 2");
+        check(!parse_args({"sladar-overlay", "--poll-ms", "51"}, options, error, help),
+              "reject --poll-ms above 50");
     }
     {
         overlay_options options;
@@ -245,6 +272,293 @@ void test_escaping() {
           "escape_js_string escapes JS string delimiters and angle brackets");
 }
 
+void test_render_config_and_overrides() {
+    using namespace sladar::overlay;
+    const overlay_render_config def = parse_overlay_render_config(default_overlay_config_json);
+    check(def.source_mode == data_source_mode::web && def.poll_ms == 4 && def.boxes && def.enemies &&
+              def.box_fov == 90 && def.max_range == 0 && def.transparent_background &&
+              def.box_color == rgba_color{239, 115, 121, 255} &&
+              def.name_color == rgba_color{231, 240, 242, 255} && def.show_name && def.show_distance &&
+              !def.show_weapon && def.show_healthbar && !def.healthbar_copy_box && def.show_crosshair,
+          "parse_overlay_render_config matches default_overlay_config_json");
+
+    const std::string overridden =
+        apply_cli_source_overrides(default_overlay_config_json, data_source_mode::memory, 8U);
+    const overlay_render_config parsed = parse_overlay_render_config(overridden);
+    check(parsed.source_mode == data_source_mode::memory && parsed.poll_ms == 8U && parsed.boxes,
+          "apply_cli_source_overrides updates existing source object cleanly");
+
+    // Legacy saved settings.json without a "source" section must accept CLI overrides too.
+    const std::string legacy =
+        R"({"version":1,"radar":{"boxes":true,"enemies":true,"boxFov":105,"maxRange":40},)"
+        R"("box":{"color":{"r":10,"g":20,"b":30,"a":200},"healthbarCopyBox":true,"lineWidth":2.5}})";
+    const std::string legacy_overridden =
+        apply_cli_source_overrides(legacy, data_source_mode::memory, 5U);
+    const overlay_render_config legacy_cfg = parse_overlay_render_config(legacy_overridden);
+    check(legacy_cfg.source_mode == data_source_mode::memory && legacy_cfg.poll_ms == 5U &&
+              legacy_cfg.box_fov == 105 && legacy_cfg.max_range == 40 &&
+              legacy_cfg.box_color == rgba_color{10, 20, 30, 200} && legacy_cfg.healthbar_copy_box &&
+              std::abs(legacy_cfg.line_width - 2.5) < 1e-6,
+          "apply_cli_source_overrides inserts source section into legacy config");
+
+    std::optional<std::uint32_t> selected;
+    check(parse_select_player_action(R"({"type":"select-player","id":7})", selected) && selected == 7U,
+          "parse_select_player_action extracts numeric player id");
+    check(parse_select_player_action(R"({"type":"select-player","id":null})", selected) && !selected.has_value(),
+          "parse_select_player_action clears player id on null");
+    check(!parse_select_player_action(R"({"type":"fit"})", selected),
+          "parse_select_player_action ignores unrelated actions");
+}
+
+void test_box_projection_and_health_gradient() {
+    using namespace sladar;
+    using namespace sladar::overlay;
+
+    check(health_gradient_rgba(100) == rgba_color{46, 230, 107, 255}, "health gradient at 100% is green");
+    check(health_gradient_rgba(1) == rgba_color{255, 59, 59, 255}, "health gradient at 1% is red");
+    const rgba_color mid = health_gradient_rgba(50);
+    check(mid.r > 230 && mid.g > 200 && mid.b < 100, "health gradient near 50% is yellow");
+
+    radar_snapshot snap;
+    snap.source = source_mode::live;
+    snap.local_team = 3;
+
+    player_snapshot local;
+    local.id = 1;
+    local.name = "Local";
+    local.team = 3;
+    local.alive = true;
+    local.local = true;
+    local.health = 100;
+    local.position = vec3{0.0F, 0.0F, 0.0F};
+    local.yaw = 0.0F;    // Looking along +X
+    local.pitch = 0.0F;  // Level horizon
+    snap.players.push_back(local);
+
+    player_snapshot front_enemy;
+    front_enemy.id = 2;
+    front_enemy.name = "FrontEnemy";
+    front_enemy.team = 2;
+    front_enemy.alive = true;
+    front_enemy.health = 80;
+    front_enemy.position = vec3{300.0F, 0.0F, 0.0F};
+    snap.players.push_back(front_enemy);
+
+    player_snapshot behind_enemy = front_enemy;
+    behind_enemy.id = 3;
+    behind_enemy.name = "BehindEnemy";
+    behind_enemy.position = vec3{-300.0F, 0.0F, 0.0F};
+    snap.players.push_back(behind_enemy);
+
+    player_snapshot teammate = front_enemy;
+    teammate.id = 4;
+    teammate.name = "Teammate";
+    teammate.team = 3;
+    snap.players.push_back(teammate);
+
+    overlay_render_config cfg = parse_overlay_render_config(default_overlay_config_json);
+    const auto boxes = compute_enemy_boxes(snap, cfg, 1920.0, 1080.0);
+    check(boxes.size() == 1 && boxes[0].player->id == 2U,
+          "compute_enemy_boxes projects front alive enemy and culls behind-camera & teammate");
+    if (boxes.size() == 1) {
+        const double center_x = (boxes[0].left + boxes[0].right) * 0.5;
+        check(std::abs(center_x - 960.0) < 1.0, "enemy directly ahead projects to horizontal screen center");
+    }
+
+    // Immediate yaw turn of 90 degrees left (+Y) must instantly cull +X enemy with zero lag.
+    snap.players[0].yaw = 90.0F;
+    check(compute_enemy_boxes(snap, cfg, 1920.0, 1080.0).empty(),
+          "camera yaw change takes effect immediately with zero interpolation lag");
+
+    // Distance limit filter.
+    snap.players[0].yaw = 0.0F;
+    cfg.max_range = 5;  // 300 units * 0.0254 = 7.62 m > 5 m
+    check(compute_enemy_boxes(snap, cfg, 1920.0, 1080.0).empty(), "max_range filters out distant enemies");
+
+    const std::string menu_json =
+        build_direct_menu_state_json(snap, cfg, std::uint32_t{2}, 240U, "Attached read-only", 1920.0);
+    check(menu_json.find("\"dataSource\":\"memory\"") != std::string::npos &&
+              menu_json.find("\"label\":\"Direct Live\"") != std::string::npos &&
+              menu_json.find("\"fpsHz\":240") != std::string::npos &&
+              menu_json.find("\"FrontEnemy\"") != std::string::npos,
+          "build_direct_menu_state_json produces valid ImGui menu payload");
+}
+
+// Synthetic in-memory process fixture (unrelated offsets) verifying that capture_players_fast
+// produces the exact same player_snapshot list as production sladar::live_source::capture().
+class synthetic_memory final : public sladar::process_memory {
+public:
+    void write_bytes(std::uintptr_t addr, const void* src, std::size_t len) {
+        const auto* bytes_ptr = static_cast<const std::uint8_t*>(src);
+        for (std::size_t i = 0; i < len; ++i) {
+            mem_[addr + i] = bytes_ptr[i];
+        }
+    }
+
+    template <typename T>
+    void write_val(std::uintptr_t addr, const T& val) {
+        write_bytes(addr, &val, sizeof(T));
+    }
+
+    void write_str(std::uintptr_t addr, std::string_view text) {
+        write_bytes(addr, text.data(), text.size());
+        const char nul = '\0';
+        write_bytes(addr + text.size(), &nul, 1);
+    }
+
+    [[nodiscard]] bool read(std::uintptr_t address, void* output, std::size_t size) const noexcept override {
+        auto* dst = static_cast<std::uint8_t*>(output);
+        for (std::size_t i = 0; i < size; ++i) {
+            const auto it = mem_.find(address + i);
+            dst[i] = (it != mem_.end()) ? it->second : 0U;
+        }
+        return true;
+    }
+
+    [[nodiscard]] std::vector<sladar::memory_region> regions() const override {
+        return {};
+    }
+
+private:
+    std::map<std::uintptr_t, std::uint8_t> mem_;
+};
+
+void test_direct_fast_capture_parity_with_live_source() {
+    using namespace sladar;
+    using namespace sladar::overlay;
+
+    auto mem = std::make_shared<synthetic_memory>();
+
+    // Synthetic unrelated layout offsets (not any real CS2 build).
+    radar_bindings b;
+    b.entity_system = 0x10000;
+    b.local_controller = 0x10010;
+    b.entity_list = 0x20;
+    b.identity_size = 0x80;
+    b.pawn_handle = 0x40;
+    b.player_name = 0x60;
+    b.health = 0x24;
+    b.life_state = 0x28;
+    b.team = 0x2c;
+    b.armor = 0x30;
+    b.scene_node = 0x38;
+    b.origin = 0x18;
+    b.eye_angles = 0x48;
+    b.weapon_services = 0x60;
+    b.active_weapon = 0x14;
+    b.owner = 0x70;
+    b.designer_name = 0x30;
+    b.spotted_state = 0x80;
+    b.spotted = 0x08;
+    b.competitive_color = 0x50;
+
+    constexpr std::uintptr_t entity_system_obj = 0x20000;
+    constexpr std::uintptr_t chunk0_addr = 0x30000;
+    constexpr std::uintptr_t local_ctrl = 0x50000;
+    constexpr std::uintptr_t local_pawn = 0x51000;
+    constexpr std::uintptr_t local_node = 0x52000;
+    constexpr std::uintptr_t enemy_ctrl = 0x60000;
+    constexpr std::uintptr_t enemy_pawn = 0x61000;
+    constexpr std::uintptr_t enemy_node = 0x62000;
+    constexpr std::uintptr_t enemy_wsvc = 0x63000;
+    constexpr std::uintptr_t weapon_ent = 0x64000;
+    constexpr std::uintptr_t weapon_name = 0x65000;
+
+    mem->write_val(b.entity_system, entity_system_obj);
+    mem->write_val(b.local_controller, local_ctrl);
+    mem->write_val(entity_system_obj + static_cast<std::uintptr_t>(b.entity_list), chunk0_addr);
+
+    auto put_identity = [&](std::size_t idx, std::uintptr_t entity, std::uint32_t handle,
+                            std::uintptr_t designer_ptr = 0) {
+        const std::uintptr_t id_addr = chunk0_addr + idx * static_cast<std::size_t>(b.identity_size);
+        mem->write_val(id_addr, entity);
+        mem->write_val(id_addr + 2 * sizeof(void*), handle);
+        if (designer_ptr != 0) {
+            mem->write_val(id_addr + static_cast<std::uintptr_t>(b.designer_name), designer_ptr);
+        }
+    };
+
+    // Slot 1: local CT player, pawn at index 100
+    const std::uint32_t local_pawn_handle = (1U << 15) | 100U;
+    put_identity(1, local_ctrl, (1U << 15) | 1U);
+    put_identity(100, local_pawn, local_pawn_handle);
+    mem->write_val(local_ctrl + static_cast<std::uintptr_t>(b.pawn_handle), local_pawn_handle);
+    mem->write_str(local_ctrl + static_cast<std::uintptr_t>(b.player_name), "Observer");
+    mem->write_val<std::int32_t>(local_ctrl + static_cast<std::uintptr_t>(b.competitive_color), 2);
+    mem->write_val(local_pawn + static_cast<std::uintptr_t>(b.scene_node), local_node);
+    mem->write_val(local_node + static_cast<std::uintptr_t>(b.origin), vec3{10.0F, 20.0F, 30.0F});
+    mem->write_val<std::int32_t>(local_pawn + static_cast<std::uintptr_t>(b.health), 100);
+    mem->write_val<std::uint8_t>(local_pawn + static_cast<std::uintptr_t>(b.life_state), 0);
+    mem->write_val<std::uint8_t>(local_pawn + static_cast<std::uintptr_t>(b.team), 3);
+    mem->write_val<std::int32_t>(local_pawn + static_cast<std::uintptr_t>(b.armor), 100);
+    mem->write_val(local_pawn + static_cast<std::uintptr_t>(b.eye_angles), vec3{-4.5F, 125.25F, 0.0F});
+
+    // Slot 2: enemy T player with AK-47, pawn at index 101, weapon at index 200
+    const std::uint32_t enemy_pawn_handle = (2U << 15) | 101U;
+    const std::uint32_t weapon_handle = (3U << 15) | 200U;
+    put_identity(2, enemy_ctrl, (2U << 15) | 2U);
+    put_identity(101, enemy_pawn, enemy_pawn_handle);
+    put_identity(200, weapon_ent, weapon_handle, weapon_name);
+    mem->write_str(weapon_name, "weapon_ak47");
+    mem->write_val(enemy_ctrl + static_cast<std::uintptr_t>(b.pawn_handle), enemy_pawn_handle);
+    mem->write_str(enemy_ctrl + static_cast<std::uintptr_t>(b.player_name), "TargetAlpha");
+    mem->write_val(enemy_pawn + static_cast<std::uintptr_t>(b.scene_node), enemy_node);
+    mem->write_val(enemy_node + static_cast<std::uintptr_t>(b.origin), vec3{420.0F, -110.0F, 30.0F});
+    mem->write_val<std::int32_t>(enemy_pawn + static_cast<std::uintptr_t>(b.health), 67);
+    mem->write_val<std::uint8_t>(enemy_pawn + static_cast<std::uintptr_t>(b.life_state), 0);
+    mem->write_val<std::uint8_t>(enemy_pawn + static_cast<std::uintptr_t>(b.team), 2);
+    mem->write_val<std::int32_t>(enemy_pawn + static_cast<std::uintptr_t>(b.armor), 85);
+    mem->write_val(enemy_pawn + static_cast<std::uintptr_t>(b.eye_angles), vec3{1.0F, -45.0F, 0.0F});
+    mem->write_val<std::uint8_t>(enemy_pawn + static_cast<std::uintptr_t>(b.spotted_state + b.spotted), 1);
+    mem->write_val(enemy_pawn + static_cast<std::uintptr_t>(b.weapon_services), enemy_wsvc);
+    mem->write_val(enemy_wsvc + static_cast<std::uintptr_t>(b.active_weapon), weapon_handle);
+
+    live_source prod_source(mem, b, 12345);
+    const radar_snapshot full = prod_source.capture(99);
+    const radar_snapshot fast = capture_players_fast(*mem, b, 99);
+
+    check(full.source == source_mode::live && fast.source == source_mode::live && full.local_team == fast.local_team &&
+              full.players.size() == 2 && fast.players.size() == full.players.size(),
+          "capture_players_fast and live_source produce matching live snapshots");
+    if (full.players.size() == 2 && fast.players.size() == 2) {
+        for (std::size_t i = 0; i < 2; ++i) {
+            const auto& a = full.players[i];
+            const auto& c = fast.players[i];
+            check(a.id == c.id && a.name == c.name && a.weapon == c.weapon && a.health == c.health &&
+                      a.armor == c.armor && a.team == c.team && a.alive == c.alive && a.local == c.local &&
+                      a.spotted == c.spotted && a.competitive_color == c.competitive_color &&
+                      a.yaw == c.yaw && a.pitch == c.pitch && a.position.x == c.position.x &&
+                      a.position.y == c.position.y && a.position.z == c.position.z,
+                  "capture_players_fast player fields match sladar::live_source byte-for-byte");
+        }
+        check(fast.players[1].weapon == "AK-47" && fast.players[1].spotted == true,
+              "capture_players_fast resolves weapon labels and spotted state");
+    }
+
+    // Verify direct_memory_runner starts, publishes a waiting diagnostic, and stops promptly without hanging.
+    std::atomic<int> notifications{0};
+    direct_memory_runner runner;
+    runner.start(
+        [](void* data) {
+            auto* count = static_cast<std::atomic<int>*>(data);
+            count->fetch_add(1);
+        },
+        &notifications, 4U, true);
+    for (int i = 0; i < 40 && notifications.load() == 0; ++i) {
+        usleep(5000);
+    }
+    runner.set_poll_ms(8U);
+    runner.set_players_only(false);
+    radar_snapshot latest;
+    std::string status;
+    unsigned int hz = 999U;
+    runner.latest(latest, status, hz);
+    runner.stop();
+    check(!runner.is_running() && notifications.load() >= 1 && latest.source == source_mode::waiting &&
+              !status.empty() && hz == 0U,
+          "direct_memory_runner publishes waiting diagnostic and joins promptly on stop");
+}
+
 }  // namespace
 
 int main() {
@@ -255,6 +569,9 @@ int main() {
     test_settings_store_and_bridge();
     test_ipc_roundtrip();
     test_escaping();
+    test_render_config_and_overrides();
+    test_box_projection_and_health_gradient();
+    test_direct_fast_capture_parity_with_live_source();
     if (failures != 0) {
         std::fprintf(stderr, "%d overlay test(s) failed\n", failures);
         return 1;

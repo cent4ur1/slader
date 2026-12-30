@@ -22,6 +22,9 @@ inline constexpr int default_menu_width = 560;
 inline constexpr int default_menu_height = 760;
 inline constexpr unsigned int default_memory_limit_mb = 0;
 inline constexpr unsigned int max_memory_limit_mb = 4096;
+inline constexpr unsigned int default_poll_ms = 4;
+inline constexpr unsigned int min_poll_ms = 2;
+inline constexpr unsigned int max_poll_ms = 50;
 
 // Standard X11 / GDK modifier masks (<X11/X.h>, <gdk/gdktypes.h>).
 inline constexpr unsigned int shift_mask = 1U << 0;
@@ -43,6 +46,11 @@ enum class backend_preference {
     auto_detect,
     wayland,
     x11,
+};
+
+enum class data_source_mode {
+    web,
+    memory,
 };
 
 enum class remote_command {
@@ -77,6 +85,8 @@ struct overlay_options {
     std::optional<int> monitor;
     backend_preference backend{backend_preference::auto_detect};
     remote_command command{remote_command::none};
+    std::optional<data_source_mode> source_override;
+    std::optional<unsigned int> poll_ms_override;
     bool start_menu_hidden{false};  // By default, open the ImGui menu immediately when overlay runs.
     unsigned int memory_limit_mb{default_memory_limit_mb};
     std::string socket_path;
@@ -451,6 +461,8 @@ inline std::string_view usage_text() {
            "Startup options:\n"
            "  --url URL              Sladar web UI URL (default: http://127.0.0.1:8380/)\n"
            "  --port PORT            shorthand for http://127.0.0.1:PORT/ (1..65535)\n"
+           "  --source MODE          override data source on startup: web or memory\n"
+           "  --poll-ms N            override direct-memory poll interval in ms (2..50, default: 4)\n"
            "  --backend MODE         display backend: auto, wayland, or x11 (default: auto)\n"
            "  --monitor INDEX        0-based monitor index (default: primary monitor resolution)\n"
            "  --geometry WxH[+X+Y]   override overlay size/position instead of monitor resolution\n"
@@ -521,8 +533,9 @@ inline bool parse_arguments(int argc, char** argv, overlay_options& output, std:
             has_startup_only = true;
             continue;
         }
-        if (arg == "--url" || arg == "--port" || arg == "--backend" || arg == "--geometry" || arg == "--monitor" ||
-            arg == "--hotkey" || arg == "--memory-limit-mb" || arg == "--socket") {
+        if (arg == "--url" || arg == "--port" || arg == "--source" || arg == "--poll-ms" || arg == "--backend" ||
+            arg == "--geometry" || arg == "--monitor" || arg == "--hotkey" || arg == "--memory-limit-mb" ||
+            arg == "--socket") {
             if (++i >= argc) {
                 error = std::string{arg} + " requires a value";
                 return false;
@@ -551,6 +564,24 @@ inline bool parse_arguments(int argc, char** argv, overlay_options& output, std:
                 }
                 output.url = "http://127.0.0.1:" + std::to_string(port) + "/";
                 has_port = true;
+            } else if (arg == "--source") {
+                const std::string lower = ascii_lower(value);
+                if (lower == "web") {
+                    output.source_override = data_source_mode::web;
+                } else if (lower == "memory" || lower == "direct") {
+                    output.source_override = data_source_mode::memory;
+                } else {
+                    error = "--source must be web or memory";
+                    return false;
+                }
+            } else if (arg == "--poll-ms") {
+                int ms{};
+                if (!parse_int(value, ms) || ms < static_cast<int>(min_poll_ms) ||
+                    ms > static_cast<int>(max_poll_ms)) {
+                    error = "--poll-ms must be between 2 and 50";
+                    return false;
+                }
+                output.poll_ms_override = static_cast<unsigned int>(ms);
             } else if (arg == "--backend") {
                 const std::string lower = ascii_lower(value);
                 if (lower == "auto") {

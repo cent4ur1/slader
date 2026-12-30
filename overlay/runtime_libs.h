@@ -39,6 +39,16 @@ struct GdkRectangle {
 };
 static_assert(sizeof(GdkRectangle) == 16, "GdkRectangle must match GDK3 ABI");
 
+struct cairo_text_extents_t {
+    double x_bearing;
+    double y_bearing;
+    double width;
+    double height;
+    double x_advance;
+    double y_advance;
+};
+static_assert(sizeof(cairo_text_extents_t) == 48, "cairo_text_extents_t must match Cairo ABI");
+
 struct GError {
     std::uint32_t domain;
     int code;
@@ -152,6 +162,20 @@ struct runtime_libs {
     void (*cairo_set_source_rgba)(void*, double, double, double, double){nullptr};
     void (*cairo_set_operator)(void*, int){nullptr};
     void (*cairo_paint)(void*){nullptr};
+    void (*cairo_new_path)(void*){nullptr};
+    void (*cairo_set_line_width)(void*, double){nullptr};
+    void (*cairo_set_line_join)(void*, int){nullptr};
+    void (*cairo_set_dash)(void*, const double*, int, double){nullptr};
+    void (*cairo_rectangle)(void*, double, double, double, double){nullptr};
+    void (*cairo_move_to)(void*, double, double){nullptr};
+    void (*cairo_line_to)(void*, double, double){nullptr};
+    void (*cairo_stroke)(void*){nullptr};
+    void (*cairo_fill)(void*){nullptr};
+    void (*cairo_select_font_face)(void*, const char*, int, int){nullptr};
+    void (*cairo_set_font_size)(void*, double){nullptr};
+    void (*cairo_text_extents)(void*, const char*, cairo_text_extents_t*){nullptr};
+    void (*cairo_show_text)(void*, const char*){nullptr};
+    void (*cairo_text_path)(void*, const char*){nullptr};
     void* (*cairo_region_create)(){nullptr};
     void (*cairo_region_destroy)(void*){nullptr};
 
@@ -200,9 +224,12 @@ struct runtime_libs {
     void (*gtk_widget_set_visual)(void*, void*){nullptr};
     void (*gtk_widget_realize)(void*){nullptr};
     void* (*gtk_widget_get_window)(void*){nullptr};
+    void (*gtk_widget_show)(void*){nullptr};
     void (*gtk_widget_show_all)(void*){nullptr};
     void (*gtk_widget_hide)(void*){nullptr};
     int (*gtk_widget_get_visible)(void*){nullptr};
+    int (*gtk_widget_get_allocated_width)(void*){nullptr};
+    int (*gtk_widget_get_allocated_height)(void*){nullptr};
     void (*gtk_widget_destroy)(void*){nullptr};
     void (*gtk_widget_set_size_request)(void*, int, int){nullptr};
     void (*gtk_widget_add_events)(void*, int){nullptr};
@@ -392,6 +419,20 @@ struct runtime_libs {
         ok = ok && require_sym(cairo_handle, "cairo_paint", cairo_paint, error);
         ok = ok && require_sym(cairo_handle, "cairo_region_create", cairo_region_create, error);
         ok = ok && require_sym(cairo_handle, "cairo_region_destroy", cairo_region_destroy, error);
+        load_sym(cairo_handle, "cairo_new_path", cairo_new_path);
+        load_sym(cairo_handle, "cairo_set_line_width", cairo_set_line_width);
+        load_sym(cairo_handle, "cairo_set_line_join", cairo_set_line_join);
+        load_sym(cairo_handle, "cairo_set_dash", cairo_set_dash);
+        load_sym(cairo_handle, "cairo_rectangle", cairo_rectangle);
+        load_sym(cairo_handle, "cairo_move_to", cairo_move_to);
+        load_sym(cairo_handle, "cairo_line_to", cairo_line_to);
+        load_sym(cairo_handle, "cairo_stroke", cairo_stroke);
+        load_sym(cairo_handle, "cairo_fill", cairo_fill);
+        load_sym(cairo_handle, "cairo_select_font_face", cairo_select_font_face);
+        load_sym(cairo_handle, "cairo_set_font_size", cairo_set_font_size);
+        load_sym(cairo_handle, "cairo_text_extents", cairo_text_extents);
+        load_sym(cairo_handle, "cairo_show_text", cairo_show_text);
+        load_sym(cairo_handle, "cairo_text_path", cairo_text_path);
 
         ok = ok && require_sym(gdk_handle, "gdk_set_allowed_backends", gdk_set_allowed_backends, error);
         ok = ok && require_sym(gdk_handle, "gdk_display_get_default", gdk_display_get_default, error);
@@ -437,9 +478,12 @@ struct runtime_libs {
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_visual", gtk_widget_set_visual, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_realize", gtk_widget_realize, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_get_window", gtk_widget_get_window, error);
+        ok = ok && require_sym(gtk_handle, "gtk_widget_show", gtk_widget_show, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_show_all", gtk_widget_show_all, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_hide", gtk_widget_hide, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_get_visible", gtk_widget_get_visible, error);
+        ok = ok && require_sym(gtk_handle, "gtk_widget_get_allocated_width", gtk_widget_get_allocated_width, error);
+        ok = ok && require_sym(gtk_handle, "gtk_widget_get_allocated_height", gtk_widget_get_allocated_height, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_destroy", gtk_widget_destroy, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_size_request", gtk_widget_set_size_request, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_add_events", gtk_widget_add_events, error);

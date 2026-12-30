@@ -1,6 +1,9 @@
 # Sladar native overlay
 
-A lightweight C++20 **Wayland & X11** transparent click-through overlay with a standalone **Dear ImGui-style settings menu**. It consumes the same loopback HTTP/SSE API (`http://127.0.0.1:8380/`) as a browser — it does not read game memory or modify Sladar's collector.
+A lightweight C++20 **Wayland & X11** transparent click-through overlay with a standalone **Dear ImGui-style settings menu**. You can switch live between two data sources right from the ImGui menu:
+
+- **Web (Sladar Server):** consumes the loopback HTTP/SSE stream (`http://127.0.0.1:8380/api/stream`) — works with `--demo`, LAN/Tailscale sharing, and GSI map detection.
+- **Direct Memory (CS2):** uses Sladar's existing read-only memory/schema/collector implementation from `../src/` (`process_vm_readv` + `/proc/<pid>/maps` + schema resolver, zero changes to `/src/`) and renders enemy boxes natively via Cairo for minimal camera-movement latency. Enemy box mode works standalone without running the Sladar web server.
 
 When launched, `sladar-overlay` opens two windows:
 
@@ -11,6 +14,12 @@ All settings configured in the ImGui menu are saved strictly for the overlay at 
 
 ## ImGui menu features
 
+- **Data Source toggle (Quickbar & Boxes tab):**
+  - Switch live between **Web (Sladar Server)** and **Direct Memory (CS2)**.
+  - **Direct poll rate** slider (`2`–`50 ms`, default `4 ms` ≈ `250 Hz`) with live capture Hz indicator in the titlebar.
+  - Direct Memory uses the exact same read-only `process_vm_readv` + `schema_resolver` collector from `../src/` (never substitutes demo data on failure; fails closed with a diagnostic if CS2 is missing or bindings do not match).
+  - In **Direct Memory + Enemy boxes** mode, boxes render natively via Cairo directly on the transparent GTK3 overlay surface (bypassing HTTP, SSE, JSON, and WebKit compositing) with raw, unlagged local camera yaw/pitch.
+  - In **Direct Memory + 2D Radar** mode, direct-memory snapshots (including grenades, smokes, equipment, and C4 via `sladar::live_source`) feed the calibrated 2D map view.
 - **Boxes tab:**
   - Enable **Enemy boxes** (disables 2D map), **Camera FOV** (`60°`–`120°`), **Box thickness**, **Center crosshair**.
   - **Box Colour (RGBA):** interactive 2D Saturation/Value color square, Hue bar, Alpha bar, preset swatches, **R / G / B / A (`0`–`255`) numeric input boxes**, and RGB/Hex (`rgb(...)`, `rgba(...)`, `#RRGGBB`, `#RRGGBBAA`) text input.
@@ -87,6 +96,8 @@ Start Sladar (`./build/sladar --demo` or the live binary from the repo root), th
 | --- | --- |
 | `--url URL` | Web app URL (`http://` or `https://`, default `http://127.0.0.1:8380/`) |
 | `--port PORT` | Shorthand for `http://127.0.0.1:PORT/` (`1`–`65535`) |
+| `--source MODE` | Override data source on startup: `web` or `memory` |
+| `--poll-ms N` | Override Direct Memory capture interval in milliseconds (`2`–`50`, default `4`) |
 | `--backend MODE` | Display backend: `auto` (default), `wayland`, or `x11` |
 | `--monitor INDEX` | 0-based monitor index (default: primary monitor resolution) |
 | `--geometry WxH[+X+Y]` | Override overlay size/position instead of monitor resolution |
@@ -116,6 +127,8 @@ You can hide the ImGui menu with its **Hide** button (leaving the click-through 
 
 ## Limitations
 
+- **Direct Memory permissions on Linux:** direct memory mode reads CS2 read-only via `process_vm_readv` and `/proc/<pid>/maps` (identical to the main `sladar` binary; see `docs/security.md`). Run as the same user as CS2 under a suitable Yama `ptrace_scope` policy, and test in an offline `-insecure` practice match.
+- **2D calibrated map artwork:** calibrated map SVGs are served by the Sladar web server; in Direct Memory mode, **Enemy boxes** run completely standalone while **2D Radar** displays calibrated maps when `sladar` is reachable.
 - **Wayland compositors without `zwlr_layer_shell_v1` (GNOME / Mutter):** the overlay falls back to a transparent, full-monitor, click-through Wayland toplevel window subject to Mutter's stacking rules. On Sway, Hyprland, KDE Plasma 6, River, Labwc, and Wayfire with `gtk-layer-shell` installed, it sits on `GTK_LAYER_SHELL_LAYER_OVERLAY`.
 - **Fullscreen games:** run CS2 in **Borderless Windowed (Fullscreen Windowed)** mode rather than exclusive fullscreen so X11 compositors (e.g. Muffin/Cinnamon) do not unredirect the game ahead of the overlay.
 - **Compositing required:** on X11 without a compositor, transparent pixels render opaque black.

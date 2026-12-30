@@ -1,19 +1,27 @@
 // Sladar native overlay shell: Wayland & X11 full-monitor transparent click-through
 // overlay paired with a standalone Dear ImGui-styled settings window.
+// Supports both Sladar's HTTP/SSE web feed and direct read-only CS2 memory capture
+// using the production collector/schema resolver from ../src/.
 // All settings configured in the ImGui menu apply strictly to the overlay and are
 // persisted separately from any browser menu.
+#include "cairo_box_renderer.h"
 #include "control_ipc.h"
+#include "direct_source.h"
+#include "json.h"
 #include "options.h"
 #include "overlay_web.h"
+#include "render_config.h"
 #include "runtime_libs.h"
 #include "settings_store.h"
 #include "wayland_backend.h"
 #include "x11_backend.h"
 
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -70,6 +78,8 @@ struct overlay_state {
     bool quitting{false};
     bool xshape_available{false};
     bool showing_waiting_page{false};
+    bool overlay_loaded_once{false};
+    bool overlay_view_hidden{false};
     bool config_dirty{false};
 
     void* gdk_display{nullptr};
@@ -92,6 +102,18 @@ struct overlay_state {
     // Overlay-only configuration state (isolated from browser localStorage)
     std::string settings_path;
     std::string config_json;
+    overlay_render_config render_cfg;
+    std::optional<std::uint32_t> selected_player_id;
+
+    // Direct CS2 memory capture state (active only when render_cfg.source_mode == memory)
+    direct_memory_runner direct_runner;
+    radar_snapshot direct_snapshot;
+    std::string direct_status;
+    unsigned int direct_hz{0};
+    std::chrono::steady_clock::time_point last_direct_menu_push{};
+    std::chrono::steady_clock::time_point last_direct_web_push{};
+    source_mode last_direct_source_mode{source_mode::waiting};
+    std::string last_direct_diagnostic;
 
     control_server ipc;
     unsigned int ipc_source_id{0};
@@ -108,6 +130,101 @@ void cancel_source(overlay_state& state, unsigned int& source_id) {
     if (source_id != 0) {
         state.libs.g_source_remove(source_id);
         source_id = 0;
+    }
+}
+
+bool is_direct_memory_mode(const overlay_state& state) noexcept {
+    return state.render_cfg.source_mode == data_source_mode::memory;
+}
+
+bool use_native_cairo_boxes(const overlay_state& state) noexcept {
+    return is_direct_memory_mode(state) && state.render_cfg.boxes;
+}
+
+double overlay_draw_width(const overlay_state& state) {
+    if (state.overlay_window && state.libs.gtk_widget_get_allocated_width) {
+        const int w = state.libs.gtk_widget_get_allocated_width(state.overlay_window);
+        if (w > 1) {
+            return static_cast<double>(w);
+        }
+    }
+    return static_cast<double>(std::max(1, state.target_rect.width));
+}
+
+double overlay_draw_height(const overlay_state& state) {
+    if (state.overlay_window && state.libs.gtk_widget_get_allocated_height) {
+        const int h = state.libs.gtk_widget_get_allocated_height(state.overlay_window);
+        if (h > 1) {
+            return static_cast<double>(h);
+        }
+    }
+    return static_cast<double>(std::max(1, state.target_rect.height));
+}
+
+void push_direct_state_to_menu(overlay_state& state) {
+    if (!state.menu_view || state.quitting || !is_direct_memory_mode(state)) {
+        return;
+    }
+    const std::string payload = build_direct_menu_state_json(
+        state.direct_snapshot, state.render_cfg, state.selected_player_id, state.direct_hz, state.direct_status,
+        overlay_draw_width(state));
+    const std::string js = build_js_json_call("__sladarMenuState", payload);
+    state.libs.webkit_web_view_run_javascript(state.menu_view, js.c_str(), nullptr, nullptr, nullptr);
+    state.last_direct_menu_push = std::chrono::steady_clock::now();
+    state.last_direct_source_mode = state.direct_snapshot.source;
+    state.last_direct_diagnostic =
+        state.direct_snapshot.diagnostic.empty() ? state.direct_status : state.direct_snapshot.diagnostic;
+}
+
+void push_direct_snapshot_to_overlay_view(overlay_state& state) {
+    if (!state.overlay_view || state.quitting || !is_direct_memory_mode(state) || state.render_cfg.boxes ||
+        state.showing_waiting_page) {
+        return;
+    }
+    const std::string json = snapshot_json(state.direct_snapshot);
+    const std::string js = build_js_json_call("__sladarOverlayDirectSnapshot", json);
+    state.libs.webkit_web_view_run_javascript(state.overlay_view, js.c_str(), nullptr, nullptr, nullptr);
+    state.last_direct_web_push = std::chrono::steady_clock::now();
+}
+
+int on_direct_snapshot_idle(void* user_data) {
+    auto* state = static_cast<overlay_state*>(user_data);
+    if (!state || state->quitting) {
+        return 0;
+    }
+    state->direct_runner.clear_notify_flag();
+    if (!is_direct_memory_mode(*state)) {
+        return 0;
+    }
+
+    state->direct_runner.latest(state->direct_snapshot, state->direct_status, state->direct_hz);
+
+    const auto now = std::chrono::steady_clock::now();
+    if (use_native_cairo_boxes(*state)) {
+        if (state->overlay_window) {
+            state->libs.gtk_widget_queue_draw(state->overlay_window);
+        }
+    } else {
+        const bool mode_changed = state->direct_snapshot.source != state->last_direct_source_mode;
+        if (mode_changed || (now - state->last_direct_web_push) >= std::chrono::milliseconds{16}) {
+            push_direct_snapshot_to_overlay_view(*state);
+        }
+    }
+
+    const std::string& diag =
+        state->direct_snapshot.diagnostic.empty() ? state->direct_status : state->direct_snapshot.diagnostic;
+    const bool status_changed =
+        state->direct_snapshot.source != state->last_direct_source_mode || diag != state->last_direct_diagnostic;
+    if (status_changed || (now - state->last_direct_menu_push) >= std::chrono::milliseconds{150}) {
+        push_direct_state_to_menu(*state);
+    }
+    return 0;
+}
+
+void on_direct_runner_notify(void* user_data) {
+    auto* state = static_cast<overlay_state*>(user_data);
+    if (state && !state->quitting) {
+        state->libs.g_idle_add(&on_direct_snapshot_idle, state);
     }
 }
 
@@ -272,6 +389,7 @@ void request_shutdown(overlay_state& state) {
         return;
     }
     state.quitting = true;
+    state.direct_runner.stop();
     cancel_source(state, state.retry_source_id);
     cancel_source(state, state.save_source_id);
     flush_saved_config(state);
@@ -365,6 +483,67 @@ void apply_monitor_resolution(overlay_state& state) {
     }
 }
 
+void sync_data_source_and_render_mode(overlay_state& state) {
+    if (state.quitting) {
+        return;
+    }
+    const bool want_direct = is_direct_memory_mode(state);
+    const bool want_cairo = use_native_cairo_boxes(state);
+    const bool was_running = state.direct_runner.is_running();
+
+    if (want_direct) {
+        state.direct_runner.start(&on_direct_runner_notify, &state, state.render_cfg.poll_ms, state.render_cfg.boxes);
+    } else if (was_running) {
+        state.direct_runner.stop();
+        state.direct_snapshot = radar_snapshot{};
+        state.direct_status.clear();
+        state.direct_hz = 0;
+        state.last_direct_diagnostic.clear();
+        state.last_direct_source_mode = source_mode::waiting;
+    }
+
+    if (want_cairo) {
+        cancel_source(state, state.retry_source_id);
+        if (state.overlay_view && !state.overlay_view_hidden) {
+            state.libs.gtk_widget_hide(state.overlay_view);
+            state.overlay_view_hidden = true;
+            if (!state.fullscreen) {
+                apply_monitor_resolution(state);
+            }
+            apply_overlay_click_through(state);
+        }
+        if (state.overlay_window) {
+            state.libs.gtk_widget_queue_draw(state.overlay_window);
+        }
+    } else {
+        if (state.overlay_view && state.overlay_view_hidden) {
+            state.libs.gtk_widget_show(state.overlay_view);
+            state.overlay_view_hidden = false;
+            apply_overlay_click_through(state);
+        }
+        if (state.overlay_view && (!state.overlay_loaded_once || state.showing_waiting_page)) {
+            state.showing_waiting_page = false;
+            state.last_load_error.clear();
+            state.libs.webkit_web_view_load_uri(state.overlay_view, state.options.url.c_str());
+        }
+        if (state.overlay_window) {
+            state.libs.gtk_widget_queue_draw(state.overlay_window);
+        }
+    }
+
+    if (want_direct) {
+        if (!was_running) {
+            state.direct_runner.latest(state.direct_snapshot, state.direct_status, state.direct_hz);
+        }
+        push_direct_state_to_menu(state);
+        if (!want_cairo) {
+            push_direct_snapshot_to_overlay_view(state);
+        }
+    } else if (was_running) {
+        push_action_to_overlay(state, "{\"type\":\"ping\"}");
+    }
+}
+
 void handle_remote_command(overlay_state& state, remote_command cmd) {
     switch (cmd) {
         case remote_command::toggle_menu:
@@ -379,7 +558,15 @@ void handle_remote_command(overlay_state& state, remote_command cmd) {
             set_menu_visible(state, false);
             break;
         case remote_command::reload:
-            if (state.overlay_view && !state.quitting) {
+            if (is_direct_memory_mode(state) && !state.quitting) {
+                state.direct_runner.stop();
+                state.direct_snapshot = radar_snapshot{};
+                state.direct_hz = 0;
+                state.direct_runner.start(&on_direct_runner_notify, &state, state.render_cfg.poll_ms,
+                                          state.render_cfg.boxes);
+                push_direct_state_to_menu(state);
+            }
+            if (state.overlay_view && !state.quitting && !use_native_cairo_boxes(state)) {
                 state.showing_waiting_page = false;
                 state.libs.webkit_web_view_load_uri(state.overlay_view, state.options.url.c_str());
             }
@@ -394,7 +581,7 @@ void handle_remote_command(overlay_state& state, remote_command cmd) {
 
 // GTK / GDK / WebKit / GLib callbacks
 
-int on_overlay_draw(void*, void* cr, void* user_data) {
+int on_overlay_draw(void* widget, void* cr, void* user_data) {
     const auto* state = static_cast<const overlay_state*>(user_data);
     if (!state) {
         return 0;
@@ -404,6 +591,22 @@ int on_overlay_draw(void*, void* cr, void* user_data) {
     state->libs.cairo_set_operator(cr, cairo_operator_clear);
     state->libs.cairo_paint(cr);
     state->libs.cairo_restore(cr);
+
+    if (use_native_cairo_boxes(*state)) {
+        double width = overlay_draw_width(*state);
+        double height = overlay_draw_height(*state);
+        if (widget && state->libs.gtk_widget_get_allocated_width && state->libs.gtk_widget_get_allocated_height) {
+            const int aw = state->libs.gtk_widget_get_allocated_width(widget);
+            const int ah = state->libs.gtk_widget_get_allocated_height(widget);
+            if (aw > 1 && ah > 1) {
+                width = static_cast<double>(aw);
+                height = static_cast<double>(ah);
+            }
+        }
+        draw_cairo_boxes(state->libs, cr, width, height, state->direct_snapshot, state->render_cfg,
+                         state->selected_player_id);
+        return 1;
+    }
     return 0;
 }
 
@@ -465,12 +668,27 @@ void on_menu_title_notify(void* web_view, void*, void* user_data) {
     }
     if (message->kind == "CONFIG") {
         if (looks_like_json_object(message->payload)) {
+            const bool changed = message->payload != state->config_json;
             state->config_json = message->payload;
-            schedule_config_save(*state);
+            state->render_cfg = parse_overlay_render_config(state->config_json);
+            if (changed) {
+                schedule_config_save(*state);
+            }
             push_config_to_overlay(*state);
+            sync_data_source_and_render_mode(*state);
         }
     } else if (message->kind == "ACTION") {
         if (looks_like_json_object(message->payload)) {
+            if (parse_select_player_action(message->payload, state->selected_player_id)) {
+                if (use_native_cairo_boxes(*state) && state->overlay_window) {
+                    state->libs.gtk_widget_queue_draw(state->overlay_window);
+                }
+                if (is_direct_memory_mode(*state)) {
+                    push_direct_state_to_menu(*state);
+                }
+            } else if (message->payload.find("\"ping\"") != std::string::npos && is_direct_memory_mode(*state)) {
+                push_direct_state_to_menu(*state);
+            }
             push_action_to_overlay(*state, message->payload);
         }
     } else if (message->kind == "HOST_CMD") {
@@ -498,6 +716,9 @@ void on_overlay_title_notify(void* web_view, void*, void* user_data) {
         return;
     }
     if (message->kind == "STATE") {
+        if (is_direct_memory_mode(*state)) {
+            return;
+        }
         const std::string js = build_js_json_call("__sladarMenuState", message->payload);
         state->libs.webkit_web_view_run_javascript(state->menu_view, js.c_str(), nullptr, nullptr, nullptr);
     } else if (message->kind == "HOSTING_RES") {
@@ -593,6 +814,12 @@ int on_overlay_load_failed(void* web_view, int, const char* failing_uri, const G
     const std::string detail = (error && error->message && error->message[0] != '\0')
                                    ? std::string{error->message}
                                    : std::string{"connection failed"};
+    if (use_native_cairo_boxes(*state)) {
+        // Direct Memory Enemy Box mode runs standalone without requiring the Sladar web server.
+        state->showing_waiting_page = true;
+        state->last_load_error = detail;
+        return 1;
+    }
     if (!state->showing_waiting_page || detail != state->last_load_error) {
         std::fprintf(stderr, "Sladar overlay: could not load %s (%s); retrying every %u s\n",
                      state->options.url.c_str(), detail.c_str(), retry_delay_ms / 1000U);
@@ -615,6 +842,7 @@ void on_overlay_load_changed(void* web_view, int load_event, void* user_data) {
         return;
     }
     const bool recovered = state->showing_waiting_page;
+    state->overlay_loaded_once = true;
     state->showing_waiting_page = false;
     state->last_load_error.clear();
     cancel_source(*state, state->retry_source_id);
@@ -622,7 +850,11 @@ void on_overlay_load_changed(void* web_view, int load_event, void* user_data) {
         std::fprintf(stderr, "Sladar overlay: connected to %s\n", uri);
     }
     push_config_to_overlay(*state);
-    push_action_to_overlay(*state, "{\"type\":\"ping\"}");
+    if (is_direct_memory_mode(*state) && !state->render_cfg.boxes) {
+        push_direct_snapshot_to_overlay_view(*state);
+    } else if (!is_direct_memory_mode(*state)) {
+        push_action_to_overlay(*state, "{\"type\":\"ping\"}");
+    }
 }
 
 void on_web_process_terminated(void*, int reason, void* user_data) {
@@ -685,6 +917,9 @@ int main(int argc, char** argv) {
     } else {
         state.config_json = default_overlay_config_json;
     }
+    state.config_json =
+        apply_cli_source_overrides(state.config_json, state.options.source_override, state.options.poll_ms_override);
+    state.render_cfg = parse_overlay_render_config(state.config_json);
 
     // Preload optional Wayland layer-shell BEFORE GTK/GDK/libwayland-client so its proxy shim attaches.
     state.libs.preload_optional_backends(state.options.backend);
@@ -880,6 +1115,7 @@ int main(int argc, char** argv) {
     }
 
     libs.webkit_web_view_load_uri(overlay_view, state.options.url.c_str());
+    sync_data_source_and_render_mode(state);
 
     // Start local Unix control socket + signals (+ optional X11 hotkey for hiding/showing menu window).
     std::string ipc_error;
@@ -901,8 +1137,10 @@ int main(int argc, char** argv) {
     state.sigterm_source_id = libs.g_unix_signal_add(SIGTERM, &on_sigterm, &state);
     state.sigusr1_source_id = libs.g_unix_signal_add(SIGUSR1, &on_sigusr1, &state);
 
-    std::fprintf(stderr, "Sladar overlay [%s, WebKit2GTK %s] %dx%d click-through overlay + ImGui menu (%s)\n",
-                 backend_label(state.backend), libs.webkit_abi.c_str(), state.target_rect.width,
+    std::fprintf(stderr,
+                 "Sladar overlay [%s, WebKit2GTK %s, source: %s] %dx%d click-through overlay + ImGui menu (%s)\n",
+                 backend_label(state.backend), libs.webkit_abi.c_str(),
+                 is_direct_memory_mode(state) ? "direct-memory" : "web", state.target_rect.width,
                  state.target_rect.height, state.options.url.c_str());
     std::fprintf(stderr, "Sladar overlay: overlay-only settings stored at %s\n", state.settings_path.c_str());
 
@@ -911,6 +1149,7 @@ int main(int argc, char** argv) {
     state.main_loop_running = false;
 
     state.quitting = true;
+    state.direct_runner.stop();
     cancel_source(state, state.retry_source_id);
     cancel_source(state, state.save_source_id);
     flush_saved_config(state);

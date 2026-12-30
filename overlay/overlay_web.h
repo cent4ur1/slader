@@ -37,7 +37,7 @@ html.sladar-overlay-box-mode #sladar-overlay-boxes {
 
 // Default JSON config used exclusively by the overlay (never touches browser localStorage).
 inline constexpr const char* default_overlay_config_json =
-    R"sladar_json({"version":1,"radar":{"enemies":true,"teammates":true,"cones":false,"names":true,"health":true,"armor":true,"weapons":false,"grenades":true,"equipment":true,"bomb":true,"spotted":true,"boxes":true,"boxFov":90,"rotate":false,"follow":false,"highContrast":false,"reduceMotion":false,"highRefresh":false,"transparentBackground":true,"competitiveColors":false,"zoom":1,"maxRange":0,"density":"comfortable","map":"","colors":{"local":"#63edc1","team":"#61c7e8","enemy":"#ef7379","dead":"#73838a","unknown":"#b5c2cc","item":"#f0b56b"}},"box":{"color":{"r":239,"g":115,"b":121,"a":255},"showName":true,"showDistance":true,"showWeapon":false,"nameColor":{"r":231,"g":240,"b":242,"a":255},"showHealthbar":true,"healthbarCopyBox":false,"showCrosshair":true,"lineWidth":1.5}})sladar_json";
+    R"sladar_json({"version":1,"source":{"mode":"web","pollMs":4},"radar":{"enemies":true,"teammates":true,"cones":false,"names":true,"health":true,"armor":true,"weapons":false,"grenades":true,"equipment":true,"bomb":true,"spotted":true,"boxes":true,"boxFov":90,"rotate":false,"follow":false,"highContrast":false,"reduceMotion":false,"highRefresh":false,"transparentBackground":true,"competitiveColors":false,"zoom":1,"maxRange":0,"density":"comfortable","map":"","colors":{"local":"#63edc1","team":"#61c7e8","enemy":"#ef7379","dead":"#73838a","unknown":"#b5c2cc","item":"#f0b56b"}},"box":{"color":{"r":239,"g":115,"b":121,"a":255},"showName":true,"showDistance":true,"showWeapon":false,"nameColor":{"r":231,"g":240,"b":242,"a":255},"showHealthbar":true,"healthbarCopyBox":false,"showCrosshair":true,"lineWidth":1.5}})sladar_json";
 
 // User script injected at DOCUMENT_START into the click-through overlay WebView.
 // 1. Redirects localStorage['sladar.settings.v1'] into memory so browser settings are never touched.
@@ -94,6 +94,7 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
   function mergeConfig(raw) {
     const cfg = {
       version: 1,
+      source: { ...DEFAULT_CONFIG.source },
       radar: { ...DEFAULT_CONFIG.radar, colors: { ...DEFAULT_CONFIG.radar.colors } },
       box: {
         ...DEFAULT_CONFIG.box,
@@ -102,6 +103,11 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
       }
     };
     if (raw && typeof raw === 'object') {
+      const s = raw.source;
+      if (s && typeof s === 'object') {
+        if (s.mode === 'memory' || s.mode === 'web') cfg.source.mode = s.mode;
+        if (Number.isFinite(s.pollMs)) cfg.source.pollMs = clampInt(s.pollMs, 2, 50, DEFAULT_CONFIG.source.pollMs);
+      }
       const r = raw.radar;
       if (r && typeof r === 'object') {
         for (const k of Object.keys(DEFAULT_CONFIG.radar)) {
@@ -180,10 +186,12 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
   const state = {
     snapshot: null,
     local: null,
-    motion: null,
     lastSnapshotAt: null,
-    snapshotInterval: null,
     lastSequence: null,
+    highestSeq: 0,
+    activeStream: null,
+    radarListeners: [],
+    directStreamOpened: false,
     streamOpenedAt: null,
     initialSnapshotAge: 0,
     connected: false,
@@ -252,67 +260,11 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     return true;
   }
 
-  function motionRemaining(motion, now) {
-    return motion ? Math.max(0, Math.min(1, 1 - (now - motion.start) / motion.duration)) : 0;
-  }
-
-  function movePoses(poses, remaining) {
-    for (const pose of poses.values()) {
-      pose.position.x = pose.target.position.x + pose.dx * remaining;
-      pose.position.y = pose.target.position.y + pose.dy * remaining;
-      pose.position.z = pose.target.position.z + pose.dz * remaining;
-      pose.yaw = pose.target.yaw == null ? null : pose.target.yaw + pose.yawOffset * remaining;
-    }
-  }
-
-  function samePlayer(a, b) {
-    return a.name === b.name && a.team === b.team && a.local === b.local;
-  }
-
-  function trackMotion(snapshot, now, reset, firstSnapshot) {
-    const previous = state.snapshot;
-    const elapsed = now - state.lastSnapshotAt;
-    state.lastSnapshotAt = firstSnapshot ? now - state.initialSnapshotAge : now;
-    const prior = state.motion;
-    state.motion = null;
-    if (reset || !previous || elapsed > 500 || config.radar.reduceMotion) {
-      state.snapshotInterval = null;
-      return;
-    }
-    const interval = Math.max(32, Math.min(150, elapsed));
-    state.snapshotInterval = state.snapshotInterval === null ? interval
-      : state.snapshotInterval * 0.8 + interval * 0.2;
-    const prevById = new Map(previous.players.map((p) => [p.id, p]));
-    const players = new Map();
-    for (const target of snapshot.players) {
-      const last = prevById.get(target.id);
-      if (!last || !samePlayer(last, target) || last.alive !== target.alive) continue;
-      if (!(Math.hypot(last.position.x - target.position.x, last.position.y - target.position.y,
-        last.position.z - target.position.z) <= 256)) continue;
-      const from = prior?.players.get(target.id) || last;
-      const dx = from.position.x - target.position.x;
-      const dy = from.position.y - target.position.y;
-      const dz = from.position.z - target.position.z;
-      const yawOffset = Number.isFinite(from.yaw) && Number.isFinite(target.yaw)
-        ? ((from.yaw - target.yaw + 180) % 360 + 360) % 360 - 180 : 0;
-      if (dx || dy || dz || yawOffset) {
-        players.set(target.id, { target, dx, dy, dz, yawOffset, position: {}, yaw: null });
-      }
-    }
-    movePoses(players, 1);
-    if (players.size) {
-      state.motion = { players, start: now, duration: state.snapshotInterval };
-    }
-  }
-
-  function localYaw() {
-    return state.motion?.players.get(state.local?.id)?.yaw ?? state.local?.yaw;
-  }
-
-  function boxCamera(local, yaw, width) {
+  // Use raw latest local yaw, pitch, and position with zero artificial interpolation lag.
+  function boxCamera(local, width) {
     if (!local || !Number.isFinite(local.position?.x) || !Number.isFinite(local.position?.y) ||
-        !Number.isFinite(local.position?.z) || !Number.isFinite(yaw) || !Number.isFinite(local.pitch)) return null;
-    const radians = yaw * Math.PI / 180;
+        !Number.isFinite(local.position?.z) || !Number.isFinite(local.yaw) || !Number.isFinite(local.pitch)) return null;
+    const radians = local.yaw * Math.PI / 180;
     const pitch = local.pitch * Math.PI / 180;
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const cy = Math.cos(radians), sy = Math.sin(radians);
@@ -341,9 +293,8 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
   }
 
   function enemyBox(player, camera, width, height) {
-    const pose = state.motion?.players.get(player.id) || player;
-    const p = pose.position;
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return null;
+    const p = player.position;
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return null;
     let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity, depth = Infinity;
     for (const z of [p.z, p.z + BOX_HEIGHT]) {
       for (const x of [p.x - BOX_HALF_WIDTH, p.x + BOX_HALF_WIDTH]) {
@@ -438,15 +389,12 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     ctx.textAlign = 'start';
   }
 
-  function renderBoxes(now) {
-    if (!state.ctx || !config.radar.boxes) return;
+  function renderBoxes() {
+    if (!state.ctx) return;
     const ctx = state.ctx;
-    const remaining = motionRemaining(state.motion, now);
-    if (!remaining) state.motion = null;
-    if (state.motion) movePoses(state.motion.players, remaining);
-
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
     ctx.clearRect(0, 0, state.width, state.height);
+    if (!config.radar.boxes || config.source.mode !== 'web') return;
 
     if (!config.radar.transparentBackground) {
       ctx.fillStyle = '#0d1015';
@@ -463,7 +411,7 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
       ctx.moveTo(cx, cy + 5); ctx.lineTo(cx, cy + 12);
       ctx.stroke();
     }
-    const camera = boxCamera(state.local, localYaw(), state.width);
+    const camera = boxCamera(state.local, state.width);
     if (!camera || !state.snapshot) return;
     const boxes = [];
     for (const player of state.snapshot.players) {
@@ -477,8 +425,8 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
 
   function frame(now) {
     state.pending = false;
-    renderBoxes(now);
-    if (config.radar.highRefresh) {
+    renderBoxes();
+    if (config.source.mode === 'web' && config.radar.highRefresh) {
       state.fpsFrames += 1;
       if (state.fpsSince === 0) state.fpsSince = now;
       if (now - state.fpsSince >= 1000) {
@@ -487,12 +435,12 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
         state.fpsSince = now;
         pushMenuState(true);
       }
+      if (config.radar.boxes) requestDraw();
     }
-    if (config.radar.boxes && (state.motion || config.radar.highRefresh)) requestDraw();
   }
 
   function requestDraw() {
-    if (state.pending || !config.radar.boxes) return;
+    if (state.pending || !config.radar.boxes || config.source.mode !== 'web') return;
     state.pending = true;
     requestAnimationFrame(frame);
   }
@@ -520,11 +468,12 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
       : feed === 'live' ? 'Live' : feed === 'demo' ? 'Demo'
       : !state.connected ? (state.attempted ? 'Reconnecting' : 'Connecting')
       : mode === 'waiting' ? 'Waiting for CS2' : 'Connecting';
-    const boxNote = config.radar.boxes && fresh && !boxCamera(state.local, localYaw(), state.width)
+    const boxNote = config.radar.boxes && fresh && !boxCamera(state.local, state.width)
       ? 'Local view angles unavailable; boxes need eye angles.' : '';
     return {
       feed, label,
       source: state.snapshot?.source || '',
+      dataSource: 'web',
       diagnostic: state.snapshot?.diagnostic || '',
       boxNote,
       map: state.snapshot?.map || '',
@@ -542,6 +491,7 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
   }
 
   function pushMenuState(force = false) {
+    if (config.source.mode !== 'web') return;
     const now = performance.now();
     if (!force && now - state.lastMenuPush < 160) return;
     state.lastMenuPush = now;
@@ -560,13 +510,40 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     } catch (_) {}
   }
 
+  function normalizeSequence(snap) {
+    const seq = Number.isSafeInteger(snap.sequence) ? snap.sequence : 0;
+    state.highestSeq = Math.max(state.highestSeq + 1, seq);
+    snap.sequence = state.highestSeq;
+    return snap;
+  }
+
   // Tap Sladar's single EventSource('/api/stream') without creating a second SSE connection.
+  // In Direct Memory mode, suppresses web SSE radar events so C++ direct snapshots drive 2D radar cleanly.
   const NativeEventSource = window.EventSource;
   if (typeof NativeEventSource === 'function') {
     window.EventSource = function(url, init) {
       const es = new NativeEventSource(url, init);
       if (String(url).includes('/api/stream')) {
-        es.addEventListener('open', () => {
+        state.activeStream = es;
+        state.radarListeners = [];
+        state.directStreamOpened = false;
+        const origAdd = es.addEventListener.bind(es);
+        es.addEventListener = function(type, listener, opts) {
+          if (type === 'radar' && typeof listener === 'function') {
+            state.radarListeners.push(listener);
+            return origAdd(type, (ev) => {
+              if (config.source.mode !== 'web') return;
+              try {
+                const snap = JSON.parse(ev.data);
+                if (!snap || !Array.isArray(snap.players)) return;
+                normalizeSequence(snap);
+                listener(new MessageEvent('radar', { data: JSON.stringify(snap) }));
+              } catch (_) {}
+            }, opts);
+          }
+          return origAdd(type, listener, opts);
+        };
+        origAdd('open', () => {
           state.connected = true;
           state.lastSequence = null;
           state.streamOpenedAt = performance.now();
@@ -575,22 +552,22 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
           void refreshMapCatalog();
           pushMenuState(true);
         });
-        es.addEventListener('error', () => {
+        origAdd('error', () => {
           state.connected = false;
           state.attempted = true;
-          state.motion = null;
           requestDraw();
           pushMenuState(true);
         });
-        es.addEventListener('snapshot-age', (ev) => {
+        origAdd('snapshot-age', (ev) => {
           const age = Number(ev.data);
           if (state.lastSequence === null && Number.isSafeInteger(age) && age >= 0) state.initialSnapshotAge = age;
         });
-        es.addEventListener('map-source', (ev) => {
+        origAdd('map-source', (ev) => {
           state.mapReport = String(ev.data || '');
           pushMenuState(true);
         });
-        es.addEventListener('radar', (ev) => {
+        origAdd('radar', (ev) => {
+          if (config.source.mode !== 'web') return;
           try {
             const snap = JSON.parse(ev.data);
             if (!snap || !Array.isArray(snap.players)) return;
@@ -598,7 +575,7 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
             if (!first && snap.sequence <= state.lastSequence) return;
             state.lastSequence = snap.sequence;
             const modeChanged = snap.source !== state.snapshot?.source;
-            trackMotion(snap, performance.now(), first || modeChanged, first);
+            state.lastSnapshotAt = first ? performance.now() - state.initialSnapshotAge : performance.now();
             state.snapshot = snap;
             state.local = snap.players.find((p) => p.local) || null;
             requestDraw();
@@ -611,6 +588,24 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     window.EventSource.prototype = NativeEventSource.prototype;
     Object.assign(window.EventSource, NativeEventSource);
   }
+
+  // Called by C++ in Direct Memory + 2D Radar mode to feed direct CS2 snapshots into web/app.js.
+  window.__sladarOverlayDirectSnapshot = (snap) => {
+    if (config.source.mode !== 'memory' || !snap || !Array.isArray(snap.players)) return;
+    if (state.activeStream && !state.directStreamOpened) {
+      state.directStreamOpened = true;
+      try {
+        if (typeof state.activeStream.onopen === 'function') state.activeStream.onopen(new Event('open'));
+      } catch (_) {}
+    }
+    normalizeSequence(snap);
+    const encoded = JSON.stringify(snap);
+    for (const listener of state.radarListeners) {
+      try {
+        listener(new MessageEvent('radar', { data: encoded }));
+      } catch (_) {}
+    }
+  };
 
   function syncDomControl(id, value, eventName) {
     const el = document.getElementById(id);
@@ -650,22 +645,31 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
       syncDomControl(`color-${ck}`, r.colors[ck], 'input');
     }
     if (document.documentElement) {
-      document.documentElement.classList.toggle('sladar-overlay-box-mode', Boolean(r.boxes));
+      document.documentElement.classList.toggle('sladar-overlay-box-mode',
+        Boolean(r.boxes) && config.source.mode === 'web');
     }
     if (!r.highRefresh) {
       state.fpsFrames = 0;
       state.fpsSince = 0;
       state.fpsHz = 0;
     }
-    if (r.reduceMotion) state.motion = null;
   }
 
   window.__sladarOverlayApply = (msg) => {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'config' && msg.config) {
+      const prevMode = config.source.mode;
       config = mergeConfig(msg.config);
       isolatedSettingsJson = JSON.stringify({ version: 1, settings: config.radar });
       syncRadarDom();
+      if (config.source.mode !== prevMode) {
+        state.directStreamOpened = false;
+        if (config.source.mode === 'web') {
+          state.lastSequence = null;
+          pushMenuState(true);
+        }
+      }
+      renderBoxes();
       requestDraw();
     } else if (msg.type === 'fit') {
       document.getElementById('zoom-fit')?.click();
@@ -827,6 +831,22 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     border: 1px solid rgba(99, 237, 193, 0.3);
     padding: 2px 7px; border-radius: 2px;
   }
+  .im-seg {
+    display: inline-flex; border: 1px solid var(--border); border-radius: 2px; overflow: hidden;
+  }
+  .im-seg-full { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .im-seg-btn {
+    background: var(--frame); color: var(--muted);
+    border: 0; border-right: 1px solid var(--border);
+    padding: 3px 9px; font: inherit; font-weight: 600;
+    cursor: pointer; min-height: 24px;
+  }
+  .im-seg-btn:last-child { border-right: 0; }
+  .im-seg-btn:hover { background: var(--frame-hover); color: var(--text); }
+  .im-seg-btn.is-active {
+    background: var(--header-active); color: #fff;
+    box-shadow: inset 0 -2px 0 var(--mint);
+  }
 
   .im-tabs {
     display: flex; gap: 2px; padding: 5px 8px 0;
@@ -893,7 +913,7 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
   input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 
   .im-slider-row {
-    display: grid; grid-template-columns: 135px 1fr 56px; align-items: center; gap: 8px;
+    display: grid; grid-template-columns: 120px 1fr 104px; align-items: center; gap: 8px;
   }
   .im-slider-val { text-align: right; color: var(--mint); font-size: 11.5px; }
 
@@ -1010,10 +1030,14 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
   </header>
 
   <div class="im-quickbar">
+    <div class="im-seg" role="group" aria-label="Data source">
+      <button id="quick-src-web" class="im-seg-btn" type="button" title="Use snapshots from Sladar web server">Web</button>
+      <button id="quick-src-mem" class="im-seg-btn" type="button" title="Read CS2 memory directly (low latency)">Direct Memory</button>
+    </div>
     <label>Map <select id="map-select"><option value="">Auto</option></select></label>
     <label class="im-check"><input id="quick-boxes" type="checkbox">Enemy boxes</label>
     <span class="im-spacer"></span>
-    <span class="im-note-pill">Overlay-only settings (browser untouched)</span>
+    <span class="im-note-pill">Overlay-only settings</span>
   </div>
 
   <nav class="im-tabs" role="tablist">
@@ -1028,6 +1052,22 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
   <main class="im-body">
     <!-- BOXES TAB -->
     <section id="pane-boxes" class="im-pane is-active">
+      <div class="im-section">
+        <div class="im-section-hdr"><span>▼ Data Source (Web vs Direct Memory)</span></div>
+        <div class="im-section-body">
+          <div class="im-seg im-seg-full" role="group" aria-label="Overlay data source">
+            <button id="opt-src-web" class="im-seg-btn" type="button">Web (Sladar Server)</button>
+            <button id="opt-src-mem" class="im-seg-btn" type="button">Direct Memory (CS2)</button>
+          </div>
+          <div id="poll-ms-row" class="im-slider-row">
+            <span>Direct poll rate</span>
+            <input id="opt-poll-ms" type="range" min="2" max="50" step="1" value="4">
+            <span id="val-poll-ms" class="im-mono im-slider-val">4 ms</span>
+          </div>
+          <p id="source-mode-hint" class="im-hint"></p>
+        </div>
+      </div>
+
       <div class="im-section">
         <div class="im-section-hdr"><span>▼ Enemy Box View</span></div>
         <div class="im-section-body">
@@ -1284,6 +1324,10 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
   function mergeConfig(raw) {
     const cfg = cloneDefaults();
     if (!raw || typeof raw !== 'object') return cfg;
+    if (raw.source && typeof raw.source === 'object') {
+      if (raw.source.mode === 'memory' || raw.source.mode === 'web') cfg.source.mode = raw.source.mode;
+      if (Number.isFinite(raw.source.pollMs)) cfg.source.pollMs = clampInt(raw.source.pollMs, 2, 50, 4);
+    }
     if (raw.radar && typeof raw.radar === 'object') {
       for (const k of Object.keys(cfg.radar)) {
         if (k === 'colors') continue;
@@ -1699,7 +1743,29 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     ['opt-box-hp', 'showHealthbar'], ['opt-box-hp-copy', 'healthbarCopyBox'], ['opt-box-crosshair', 'showCrosshair']
   ];
 
+  function renderSourceControls() {
+    const isMem = config.source.mode === 'memory';
+    for (const id of ['quick-src-web', 'opt-src-web']) byId(id).classList.toggle('is-active', !isMem);
+    for (const id of ['quick-src-mem', 'opt-src-mem']) byId(id).classList.toggle('is-active', isMem);
+    byId('opt-poll-ms').value = String(config.source.pollMs);
+    const approxHz = Math.round(1000 / Math.max(1, config.source.pollMs));
+    byId('val-poll-ms').textContent = `${config.source.pollMs} ms (~${approxHz} Hz)`;
+    byId('poll-ms-row').style.opacity = isMem ? '1' : '0.55';
+    byId('source-mode-hint').textContent = isMem
+      ? 'Reading CS2 directly via Sladar\u2019s read-only collector (process_vm_readv + schema resolver) and drawing enemy boxes natively with Cairo for minimal camera lag.'
+      : 'Receiving snapshots from Sladar\u2019s HTTP/SSE web stream (supports --demo, LAN/Funnel sharing, and GSI map detection).';
+  }
+
+  function setDataSource(mode) {
+    if (mode !== 'web' && mode !== 'memory') return;
+    if (config.source.mode === mode) return;
+    config.source.mode = mode;
+    renderSourceControls();
+    pushConfig();
+  }
+
   function renderControlsFromConfig() {
+    renderSourceControls();
     for (const [id, key] of radarChecks) byId(id).checked = Boolean(config.radar[key]);
     for (const [id, key] of boxChecks) byId(id).checked = Boolean(config.box[key]);
     byId('opt-box-fov').value = String(config.radar.boxFov);
@@ -1718,6 +1784,16 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     nameColorPicker.refresh();
     updateHealthPreview();
   }
+
+  byId('quick-src-web').addEventListener('click', () => setDataSource('web'));
+  byId('quick-src-mem').addEventListener('click', () => setDataSource('memory'));
+  byId('opt-src-web').addEventListener('click', () => setDataSource('web'));
+  byId('opt-src-mem').addEventListener('click', () => setDataSource('memory'));
+  byId('opt-poll-ms').addEventListener('input', () => {
+    config.source.pollMs = clampInt(byId('opt-poll-ms').value, 2, 50, 4);
+    renderSourceControls();
+    pushConfig();
+  });
 
   for (const [id, key] of radarChecks) {
     byId(id).addEventListener('change', () => {
@@ -2019,6 +2095,11 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
 
   window.__sladarMenuState = (next) => {
     if (!next || typeof next !== 'object') return;
+    const expected = config.source.mode;
+    if (next.dataSource && next.dataSource !== expected) return;
+    if (next.dataSource === 'memory' && (!next.mapKeys || !next.mapKeys.length) && lastState.mapKeys?.length) {
+      next = { ...next, mapKeys: lastState.mapKeys };
+    }
     lastState = next;
     const badge = byId('status-badge');
     badge.className = `im-status is-${next.feed || 'offline'}`;
