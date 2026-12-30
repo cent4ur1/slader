@@ -393,6 +393,66 @@ def check_ui(browser, radar, screenshots):
     browser.screenshot(screenshots, "mobile-map.png")
 
 
+def check_boxes(browser, radar):
+    browser.call("/window/rect", {"width": 1440, "height": 900})
+    browser.call("/url", {"url": radar})
+    until("demo boxes view can start", lambda: browser.script(
+        "return document.querySelector('#status-text').textContent === 'Demo'"))
+    browser.script("""
+        const ctx = document.querySelector('#radar').getContext('2d');
+        window.boxPaint = { images: 0, strokes: [], texts: [], rects: 0 };
+        for (const [method, record] of Object.entries({
+          drawImage: () => { window.boxPaint.images++; },
+          strokeRect: (x, y, w, h) => window.boxPaint.strokes.push([x, y, w, h, ctx.strokeStyle]),
+          fillRect: () => { window.boxPaint.rects++; },
+          fillText: (text) => window.boxPaint.texts.push(text),
+        })) {
+          const original = ctx[method];
+          ctx[method] = function (...args) { original.apply(this, args); record(...args); };
+        }
+    """)
+    browser.click("#toggle-settings")
+    browser.click("#show-boxes")
+    until("enemy boxes are painted", lambda: browser.script("""
+        return window.boxPaint.strokes.some((s) => s[4] === '#ef7379' && s[2] > 2 && s[3] > 2);
+    """), timeout=20)
+    state = browser.script("""
+        return {
+          images: window.boxPaint.images,
+          mapControlsHidden: document.querySelector('#map-controls').hidden,
+          mapSelectDisabled: document.querySelector('#map-select').disabled,
+          fovDisabled: document.querySelector('#box-fov').disabled,
+          emptyHidden: document.querySelector('#empty-state').hidden,
+          title: document.querySelector('#map-name').textContent,
+          names: window.boxPaint.texts.some((text) => text.includes('Demo ') && text.includes(' m')),
+          healthBars: window.boxPaint.rects
+        };
+    """)
+    assert state["images"] == 0, "map artwork must not be drawn in box view"
+    assert state["mapControlsHidden"] and state["mapSelectDisabled"] and not state["fovDisabled"]
+    assert state["emptyHidden"] and state["title"] == "Enemy boxes"
+    assert state["names"] and state["healthBars"] > 0
+    browser.script("""
+        const input = document.querySelector('#box-fov');
+        input.value = '75';
+        input.dispatchEvent(new Event('input'));
+    """)
+    until("narrower FOV is persisted", lambda: browser.script(
+        "return JSON.parse(localStorage.getItem('sladar.settings.v1')).settings.boxFov === 75"))
+    browser.click("#show-boxes")
+    until("map view returns when boxes are off", lambda: browser.script(
+        "return window.boxPaint.images > 0 && !document.querySelector('#map-controls').hidden && "
+        "document.querySelector('#map-name').textContent === 'Mirage'"))
+    browser.call("/refresh", {})
+    assert browser.script("""
+        const {settings} = JSON.parse(localStorage.getItem('sladar.settings.v1'));
+        return !document.querySelector('#show-boxes').checked && settings.boxFov === 75 &&
+          !document.querySelector('#map-controls').hidden;
+    """)
+    browser.click("#reset-settings")
+    browser.click("#close-panel")
+
+
 def text_is(browser, selector, text):
     return browser.script(f"return document.querySelector({json.dumps(selector)}).textContent === {json.dumps(text)}")
 
@@ -718,6 +778,7 @@ def main():
                         check_network(browser, radar)
                     check_motion(browser, radar)
                     check_ui(browser, radar, args.screenshots)
+                    check_boxes(browser, radar)
                     demo.send_signal(signal.SIGSTOP)
                     try:
                         until("open but silent stream is stale", lambda: browser.script(

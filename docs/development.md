@@ -87,7 +87,7 @@ that permits them. A sandbox-denied native test should be reported as blocked if
 Exercise the actual browser page after UI changes:
 
 1. Confirm players, equipment, grenades/C4, roster selection, and the inspector stay synchronized as snapshots arrive.
-2. Toggle every layer independently and verify zoom, pan, and rotation, including reset behavior where provided. On a touchscreen, check simultaneous pan and pinch and keep dragging after lifting either finger.
+2. Toggle every layer independently and verify zoom, pan, and rotation, including reset behavior where provided. On a touchscreen, check simultaneous pan and pinch and keep dragging after lifting either finger. Verify **Enemy box view** disables the map, draws only enemies in front of the local camera, responds to the FOV setting, keeps box selection working, and restores the map when switched off.
 3. Switch between Players and Settings at desktop and narrow widths. Check panel scrolling, marker selection, and Escape focus return.
 4. Reload the page and confirm presentation settings persist in the existing versioned `localStorage` object.
 5. Exercise stream interruption, attachment diagnostics, and map-image/map-metadata 404 responses. The UI must preserve a useful diagnostic state rather than fabricate data.

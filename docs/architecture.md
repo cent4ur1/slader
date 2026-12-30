@@ -25,6 +25,7 @@ flowchart LR
 4. The browser loads radar artwork and calibration using its remembered manual selection or the latest authenticated GSI map report. The server sends GSI changes on the snapshot stream independently of collector publication. Unsupported maps can use one explicit `--maps` directory.
 5. The browser rasterizes the selected SVG once and draws decoded custom raster images directly. It renders view-direction cones, positions, equipment and world items. For continuing players and moving items, the canvas interpolates positions and available facing angles from their last drawn poses toward the latest snapshot. A rolling average of arrival intervals sets the duration between 32 and 150 ms. New entities and discontinuities such as large position jumps, reconnects, and source or map changes snap to the latest reading. The roster and inspector use the current snapshot directly. The browser and system reduced-motion settings disable interpolation.
 6. The Players, Settings, and host-only Hosting icons toggle views in one collapsible side panel. The canvas handles its own pointer gestures and combines both fingers' movement once per animation frame. The map scales around the two-finger midpoint while that midpoint pans the map. Zoom persists with the other browser presentation settings.
+7. The optional **Enemy box view** disables the map and projects estimated player bounds for living enemies in screen space from the local player's camera (position plus reported eye angles and a browser FOV setting). Tapping a box selects that player in the roster.
 
 ## Source boundaries
 
@@ -45,6 +46,12 @@ Entity scans cover at most 64 player slots and 32,768 identities. Identity chunk
 ## Line of sight
 
 The UI's **View cones** are projections of reported eye angles. They are not ray casts and do not prove that a player can see through map geometry. An external read-only process must not invoke the engine's trace functions. `spotted` is only the engine-reported state when its optional schema binding and read are available. Missing values remain unavailable through the API and browser.
+
+## Enemy box view
+
+When **Settings → Enemy box view** is enabled, the browser stops drawing the calibrated map, grid, world items, and radar markers and renders a dark perspective view with a center crosshair. It builds the camera basis from the local player's position (offset by an estimated eye height), yaw, and pitch from the same value snapshot, then projects the eight corners of an estimated player box for each living enemy. Only enemies in front of the near plane receive a box; dead players, teammates, and targets beyond an active maximum range are excluded. Name, distance, weapon, and health-bar display follow the existing layer toggles.
+
+Player height, width, and eye height are estimates in world units, and the horizontal FOV is a browser presentation setting. The projection does not read map geometry or perform visibility traces, so a box never proves line of sight. If the local player's eye angles are unavailable, no boxes are drawn and the diagnostic explains the missing angles.
 
 ## Platform scope
 

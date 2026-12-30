@@ -224,6 +224,7 @@ legend { padding: 0; font-weight: 650; margin-bottom: 6px; }
 .detail-wide { grid-column: 1 / -1; }
 .high-contrast { --text: #fff; --muted: #d6dae1; --border: #676f7d; --background: #090b0e; --panel: #121417; }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+body.transparent-bg, .transparent-bg .map-viewport, .transparent-bg .topbar { background: transparent; }
 
 @media (max-width: 640px) {
   :root { --panel-edge: 12px; --panel-top: 84px; --panel-bottom: max(98px, calc(86px + env(safe-area-inset-bottom))); }

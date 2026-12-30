@@ -56,7 +56,7 @@
           <h2 id="empty-title">Connecting</h2>
           <p id="empty-detail">Waiting for Sladar.</p>
         </div>
-        <div class="map-controls" aria-label="Zoom controls">
+        <div id="map-controls" class="map-controls" aria-label="Zoom controls">
           <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
           <label class="zoom-control"><input id="zoom-range" aria-label="Zoom" type="range" min="1" max="4" step="0.1" value="1"><output id="zoom-value">1.0×</output></label>
           <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
@@ -92,6 +92,15 @@
           <p class="hint">View cones show facing direction only.</p>
         </fieldset>
         <fieldset>
+          <legend>Enemy box view</legend>
+          <label><input id="show-boxes" type="checkbox">Enemy boxes (disables map)</label>
+          <label class="range-row" for="box-fov"><span>Camera FOV <output id="box-fov-value">90°</output></span>
+            <input id="box-fov" type="range" min="60" max="120" step="5" value="90">
+          </label>
+          <p class="hint">Perspective boxes use your view angles and estimated player dimensions,
+            not wall visibility.</p>
+        </fieldset>
+        <fieldset>
           <legend>Camera</legend>
           <label><input id="rotate-map" type="checkbox">Rotate with local player</label>
           <label><input id="follow-local" type="checkbox">Center on local player</label>
@@ -102,6 +111,10 @@
           <label class="select-row" for="density">Density <select id="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
           <label><input id="high-contrast" type="checkbox">High contrast</label>
           <label><input id="reduce-motion" type="checkbox">Reduce motion</label>
+          <label><input id="high-refresh" type="checkbox">Continuous high-refresh rendering</label>
+          <p class="hint">Repaints every display frame, up to your monitor's refresh rate (the browser caps at vsync).<span id="refresh-fps"></span></p>
+          <label><input id="transparent-background" type="checkbox">Transparent page background</label>
+          <p class="hint">Page content only. Firefox cannot make the tab or window frame transparent; OS compositor rules are required.</p>
         </fieldset>
         <fieldset>
           <legend>Marker colors</legend>
