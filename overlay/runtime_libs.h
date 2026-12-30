@@ -15,6 +15,8 @@ using GType = std::size_t;
 using GCallback = void (*)();
 using GSourceFunc = int (*)(void*);
 using GUnixFDSourceFunc = int (*)(int, int, void*);
+using GAsyncReadyCallback = void (*)(void*, void*, void*);
+using GtkTickCallback = int (*)(void*, void*, void*);
 
 using Display = void;
 using Window = unsigned long;
@@ -150,6 +152,7 @@ struct runtime_libs {
     int (*g_source_remove)(unsigned int){nullptr};
     unsigned int (*g_unix_signal_add)(int, GSourceFunc, void*){nullptr};
     unsigned int (*g_unix_fd_add)(int, int, GUnixFDSourceFunc, void*){nullptr};
+    void (*g_error_free)(GError*){nullptr};
 
     // GObject (libgobject-2.0.so.0)
     unsigned long (*g_signal_connect_data)(void*, const char*, GCallback, void*, void (*)(void*, void*), int){nullptr};
@@ -172,6 +175,10 @@ struct runtime_libs {
     void (*cairo_stroke)(void*){nullptr};
     void (*cairo_fill)(void*){nullptr};
     void (*cairo_select_font_face)(void*, const char*, int, int){nullptr};
+    void* (*cairo_toy_font_face_create)(const char*, int, int){nullptr};
+    void (*cairo_set_font_face)(void*, void*){nullptr};
+    void (*cairo_font_face_destroy)(void*){nullptr};
+    int (*cairo_status)(void*){nullptr};
     void (*cairo_set_font_size)(void*, double){nullptr};
     void (*cairo_text_extents)(void*, const char*, cairo_text_extents_t*){nullptr};
     void (*cairo_show_text)(void*, const char*){nullptr};
@@ -197,6 +204,8 @@ struct runtime_libs {
     GType (*gdk_wayland_display_get_type)(){nullptr};
     GType (*gdk_x11_display_get_type)(){nullptr};
     Display* (*gdk_x11_display_get_xdisplay)(void*){nullptr};
+    void (*gdk_x11_display_error_trap_push)(void*){nullptr};
+    void (*gdk_x11_display_error_trap_pop_ignored)(void*){nullptr};
     GType (*gdk_x11_window_get_type)(){nullptr};
     Window (*gdk_x11_window_get_xid)(void*){nullptr};
 
@@ -234,6 +243,8 @@ struct runtime_libs {
     void (*gtk_widget_set_size_request)(void*, int, int){nullptr};
     void (*gtk_widget_add_events)(void*, int){nullptr};
     void (*gtk_widget_queue_draw)(void*){nullptr};
+    unsigned int (*gtk_widget_add_tick_callback)(void*, GtkTickCallback, void*, void (*)(void*)){nullptr};
+    void (*gtk_widget_remove_tick_callback)(void*, unsigned int){nullptr};
     void (*gtk_widget_input_shape_combine_region)(void*, const void*){nullptr};
     void (*gtk_main)(){nullptr};
     void (*gtk_main_quit)(){nullptr};
@@ -248,7 +259,12 @@ struct runtime_libs {
     const char* (*webkit_web_view_get_title)(void*){nullptr};
     void (*webkit_web_view_set_background_color)(void*, const GdkRGBA*){nullptr};
     void* (*webkit_web_view_get_user_content_manager)(void*){nullptr};
-    void (*webkit_web_view_run_javascript)(void*, const char*, void*, void*, void*){nullptr};
+    void (*webkit_web_view_run_javascript)(void*, const char*, void*, GAsyncReadyCallback, void*){nullptr};
+    void* (*webkit_web_view_run_javascript_finish)(void*, void*, GError**){nullptr};
+    void (*webkit_javascript_result_unref)(void*){nullptr};
+    void (*webkit_web_view_evaluate_javascript)(void*, const char*, std::ptrdiff_t, const char*, const char*, void*,
+                                                GAsyncReadyCallback, void*){nullptr};
+    void* (*webkit_web_view_evaluate_javascript_finish)(void*, void*, GError**){nullptr};
     void (*webkit_user_content_manager_add_script)(void*, void*){nullptr};
     void* (*webkit_user_script_new)(const char*, int, int, const char* const*, const char* const*){nullptr};
     void (*webkit_user_script_unref)(void*){nullptr};
@@ -407,6 +423,7 @@ struct runtime_libs {
         ok = ok && require_sym(glib_handle, "g_source_remove", g_source_remove, error);
         ok = ok && require_sym(glib_handle, "g_unix_signal_add", g_unix_signal_add, error);
         ok = ok && require_sym(glib_handle, "g_unix_fd_add", g_unix_fd_add, error);
+        ok = ok && require_sym(glib_handle, "g_error_free", g_error_free, error);
 
         ok = ok && require_sym(gobject_handle, "g_signal_connect_data", g_signal_connect_data, error);
         ok = ok && require_sym(gobject_handle, "g_type_check_instance_is_a", g_type_check_instance_is_a, error);
@@ -429,6 +446,10 @@ struct runtime_libs {
         load_sym(cairo_handle, "cairo_stroke", cairo_stroke);
         load_sym(cairo_handle, "cairo_fill", cairo_fill);
         load_sym(cairo_handle, "cairo_select_font_face", cairo_select_font_face);
+        load_sym(cairo_handle, "cairo_toy_font_face_create", cairo_toy_font_face_create);
+        load_sym(cairo_handle, "cairo_set_font_face", cairo_set_font_face);
+        load_sym(cairo_handle, "cairo_font_face_destroy", cairo_font_face_destroy);
+        load_sym(cairo_handle, "cairo_status", cairo_status);
         load_sym(cairo_handle, "cairo_set_font_size", cairo_set_font_size);
         load_sym(cairo_handle, "cairo_text_extents", cairo_text_extents);
         load_sym(cairo_handle, "cairo_show_text", cairo_show_text);
@@ -452,6 +473,8 @@ struct runtime_libs {
         load_sym(gdk_handle, "gdk_wayland_display_get_type", gdk_wayland_display_get_type);
         load_sym(gdk_handle, "gdk_x11_display_get_type", gdk_x11_display_get_type);
         load_sym(gdk_handle, "gdk_x11_display_get_xdisplay", gdk_x11_display_get_xdisplay);
+        load_sym(gdk_handle, "gdk_x11_display_error_trap_push", gdk_x11_display_error_trap_push);
+        load_sym(gdk_handle, "gdk_x11_display_error_trap_pop_ignored", gdk_x11_display_error_trap_pop_ignored);
         load_sym(gdk_handle, "gdk_x11_window_get_type", gdk_x11_window_get_type);
         load_sym(gdk_handle, "gdk_x11_window_get_xid", gdk_x11_window_get_xid);
 
@@ -488,6 +511,8 @@ struct runtime_libs {
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_size_request", gtk_widget_set_size_request, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_add_events", gtk_widget_add_events, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_queue_draw", gtk_widget_queue_draw, error);
+        load_sym(gtk_handle, "gtk_widget_add_tick_callback", gtk_widget_add_tick_callback);
+        load_sym(gtk_handle, "gtk_widget_remove_tick_callback", gtk_widget_remove_tick_callback);
         ok = ok && require_sym(gtk_handle, "gtk_widget_input_shape_combine_region",
                                gtk_widget_input_shape_combine_region, error);
         ok = ok && require_sym(gtk_handle, "gtk_main", gtk_main, error);
@@ -507,6 +532,11 @@ struct runtime_libs {
         ok = ok && require_sym(webkit_handle, "webkit_web_view_get_user_content_manager",
                                webkit_web_view_get_user_content_manager, error);
         ok = ok && require_sym(webkit_handle, "webkit_web_view_run_javascript", webkit_web_view_run_javascript, error);
+        load_sym(webkit_handle, "webkit_web_view_run_javascript_finish", webkit_web_view_run_javascript_finish);
+        load_sym(webkit_handle, "webkit_javascript_result_unref", webkit_javascript_result_unref);
+        load_sym(webkit_handle, "webkit_web_view_evaluate_javascript", webkit_web_view_evaluate_javascript);
+        load_sym(webkit_handle, "webkit_web_view_evaluate_javascript_finish",
+                 webkit_web_view_evaluate_javascript_finish);
         ok = ok && require_sym(webkit_handle, "webkit_user_content_manager_add_script",
                                webkit_user_content_manager_add_script, error);
         ok = ok && require_sym(webkit_handle, "webkit_user_script_new", webkit_user_script_new, error);

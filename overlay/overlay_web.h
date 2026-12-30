@@ -207,6 +207,7 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     fpsSince: 0,
     fpsHz: 0,
     lastMenuPush: 0,
+    lastMenuSig: '',
     canvas: null,
     ctx: null
   };
@@ -495,9 +496,15 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
   function pushMenuState(force = false) {
     if (config.source.mode !== 'web') return;
     const now = performance.now();
-    if (!force && now - state.lastMenuPush < 160) return;
+    if (!force && now - state.lastMenuPush < 250) return;
+    const summary = computeStatusSummary();
+    const json = JSON.stringify(summary);
+    if (!force && json === state.lastMenuSig) return;
     state.lastMenuPush = now;
-    sendToHost('STATE', computeStatusSummary());
+    state.lastMenuSig = json;
+    try {
+      document.title = 'SLADAR_BRIDGE:STATE:' + (++bridgeSeq) + ':' + json;
+    } catch (_) {}
   }
 
   async function refreshMapCatalog() {
@@ -533,21 +540,14 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
         es.addEventListener = function(type, listener, opts) {
           if (type === 'radar' && typeof listener === 'function') {
             state.radarListeners.push(listener);
-            return origAdd(type, (ev) => {
-              if (config.source.mode !== 'web') return;
-              try {
-                const snap = JSON.parse(ev.data);
-                if (!snap || !Array.isArray(snap.players)) return;
-                normalizeSequence(snap);
-                listener(new MessageEvent('radar', { data: JSON.stringify(snap) }));
-              } catch (_) {}
-            }, opts);
+            return;
           }
           return origAdd(type, listener, opts);
         };
         origAdd('open', () => {
           state.connected = true;
           state.lastSequence = null;
+          state.lastMenuSig = '';
           state.streamOpenedAt = performance.now();
           state.initialSnapshotAge = 0;
           state.mapReport = null;
@@ -557,6 +557,7 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
         origAdd('error', () => {
           state.connected = false;
           state.attempted = true;
+          state.lastMenuSig = '';
           requestDraw();
           pushMenuState(true);
         });
@@ -580,6 +581,15 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
             state.lastSnapshotAt = first ? performance.now() - state.initialSnapshotAge : performance.now();
             state.snapshot = snap;
             state.local = snap.players.find((p) => p.local) || null;
+            if (state.radarListeners.length) {
+              normalizeSequence(snap);
+              const payload = JSON.stringify(snap);
+              for (const listener of state.radarListeners) {
+                try {
+                  listener(new MessageEvent('radar', { data: payload }));
+                } catch (_) {}
+              }
+            }
             requestDraw();
             pushMenuState(first || modeChanged);
           } catch (_) {}
@@ -723,7 +733,9 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     new ResizeObserver(resizeBoxCanvas).observe(canvas);
     syncRadarDom();
     requestDraw();
-    setInterval(() => pushMenuState(true), 1000);
+    setInterval(() => {
+      if (config.source.mode === 'web') pushMenuState(false);
+    }, 1000);
   }
 
   if (document.readyState === 'loading') {
@@ -1372,15 +1384,34 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
            safe_json + R"sladar_html('));
   } catch (_) {}
 
-  // Bridge Menu -> C++ Host via document.title.
+  // Bridge Menu -> C++ Host via document.title (coalesced on rAF for smooth slider/color drags).
   let bridgeSeq = 0;
+  let configPushRaf = 0;
   function sendToHost(kind, payload) {
     document.title = 'SLADAR_BRIDGE:' + kind + ':' + (++bridgeSeq) + ':' + JSON.stringify(payload);
   }
 
-  function pushConfig() {
+  function flushConfigNow() {
+    if (configPushRaf) {
+      cancelAnimationFrame(configPushRaf);
+      configPushRaf = 0;
+    }
     sendToHost('CONFIG', config);
     updateHealthPreview();
+  }
+
+  function pushConfig(immediate = true) {
+    if (immediate) {
+      flushConfigNow();
+      return;
+    }
+    updateHealthPreview();
+    if (!configPushRaf) {
+      configPushRaf = requestAnimationFrame(() => {
+        configPushRaf = 0;
+        sendToHost('CONFIG', config);
+      });
+    }
   }
 
   // Color conversion helpers (full 0..255 RGB & RGBA support).
@@ -1648,11 +1679,11 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
 
   const boxColorPicker = createRgbaPicker(byId('picker-box-color'), () => config.box.color, (c) => {
     config.box.color = c;
-    pushConfig();
+    pushConfig(false);
   });
   const nameColorPicker = createRgbaPicker(byId('picker-name-color'), () => config.box.nameColor, (c) => {
     config.box.nameColor = c;
-    pushConfig();
+    pushConfig(false);
   });
 
   function updateHealthPreview() {
@@ -1712,7 +1743,9 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     tab.addEventListener('click', () => {
       document.querySelectorAll('.im-tab').forEach((t) => t.classList.toggle('is-active', t === tab));
       document.querySelectorAll('.im-pane').forEach((p) => p.classList.toggle('is-active', p.id === `pane-${tab.dataset.tab}`));
-      if (tab.dataset.tab === 'hosting') {
+      if (tab.dataset.tab === 'players') {
+        renderRoster(true);
+      } else if (tab.dataset.tab === 'hosting') {
         void refreshHosting('lan');
         void refreshHosting('funnel');
       }
@@ -1794,7 +1827,7 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
   byId('opt-poll-ms').addEventListener('input', () => {
     config.source.pollMs = clampInt(byId('opt-poll-ms').value, 2, 50, 4);
     renderSourceControls();
-    pushConfig();
+    pushConfig(false);
   });
 
   for (const [id, key] of radarChecks) {
@@ -1818,17 +1851,17 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
   byId('opt-box-fov').addEventListener('input', () => {
     config.radar.boxFov = clampInt(byId('opt-box-fov').value, 60, 120, 90);
     byId('val-box-fov').textContent = `${config.radar.boxFov}°`;
-    pushConfig();
+    pushConfig(false);
   });
   byId('opt-box-width').addEventListener('input', () => {
     config.box.lineWidth = Math.max(1, Math.min(4, Number(byId('opt-box-width').value) || 1.5));
     byId('val-box-width').textContent = `${config.box.lineWidth.toFixed(1)} px`;
-    pushConfig();
+    pushConfig(false);
   });
   byId('opt-max-range').addEventListener('input', () => {
     config.radar.maxRange = clampInt(byId('opt-max-range').value, 0, 500, 0);
     byId('val-max-range').textContent = config.radar.maxRange ? `${config.radar.maxRange} m` : 'Unlimited';
-    pushConfig();
+    pushConfig(false);
   });
   const setZoom = (z) => {
     config.radar.zoom = Math.max(1, Math.min(4, Math.round(z * 10) / 10));
@@ -1868,6 +1901,7 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     map: '', mapReport: null, mapKeys: [], fpsHz: 0, localTeam: null, selectedId: null, players: []
   };
   let lastMapSig = '';
+  let lastRosterSig = '';
 
   function mapLabel(k) { return Object.hasOwn(MAP_LABELS, k) ? MAP_LABELS[k] : k; }
 
@@ -1924,7 +1958,8 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     byId('detail-pos').textContent = `X ${Number(pos.x).toFixed(1)} · Y ${Number(pos.y).toFixed(1)} · Z ${Number(pos.z).toFixed(1)}`;
   }
 
-  function renderRoster() {
+  function renderRoster(force = false) {
+    if (!force && !byId('pane-players').classList.contains('is-active')) return;
     const q = byId('roster-search').value.trim().toLowerCase();
     const tf = byId('roster-team').value;
     const sort = byId('roster-sort').value;
@@ -1939,46 +1974,51 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
       if (sort === 'team') return a.team - b.team || (a.name || '').localeCompare(b.name || '');
       return (a.name || '').localeCompare(b.name || '');
     });
-    const list = byId('roster-list');
-    const frag = document.createDocumentFragment();
-    if (!players.length) {
-      const li = document.createElement('li'); li.className = 'im-hint';
-      li.textContent = lastState.players.length ? 'No players match filters.' : 'No player data received.';
-      frag.append(li);
+    const sig = JSON.stringify([lastState.selectedId, lastState.localTeam, players.map((p) =>
+      [p.id, p.name, p.team, p.alive, p.health, p.weapon, p.spotted, playerColor(p)])]);
+    if (force || sig !== lastRosterSig) {
+      lastRosterSig = sig;
+      const list = byId('roster-list');
+      const frag = document.createDocumentFragment();
+      if (!players.length) {
+        const li = document.createElement('li'); li.className = 'im-hint';
+        li.textContent = lastState.players.length ? 'No players match filters.' : 'No player data received.';
+        frag.append(li);
+      }
+      for (const p of players) {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'roster-btn' + (p.id === lastState.selectedId ? ' is-selected' : '');
+        const dot = document.createElement('span'); dot.className = 'roster-dot';
+        dot.style.background = playerColor(p);
+        const mid = document.createElement('span');
+        const nm = document.createElement('span'); nm.textContent = p.name || `Player ${p.id}`;
+        const sub = document.createElement('span'); sub.className = 'roster-sub';
+        sub.textContent = `${p.weapon || 'Unknown weapon'}${p.spotted ? ' · spotted' : ''}`;
+        mid.append(nm, sub);
+        const hp = document.createElement('span'); hp.className = 'im-mono';
+        hp.textContent = p.alive ? `${p.health} HP` : 'DEAD';
+        btn.append(dot, mid, hp);
+        btn.addEventListener('click', () => {
+          lastState.selectedId = p.id;
+          sendToHost('ACTION', { type: 'select-player', id: p.id });
+          renderRoster(true); renderInspector();
+        });
+        li.append(btn); frag.append(li);
+      }
+      list.replaceChildren(frag);
     }
-    for (const p of players) {
-      const li = document.createElement('li');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'roster-btn' + (p.id === lastState.selectedId ? ' is-selected' : '');
-      const dot = document.createElement('span'); dot.className = 'roster-dot';
-      dot.style.background = playerColor(p);
-      const mid = document.createElement('span');
-      const nm = document.createElement('span'); nm.textContent = p.name || `Player ${p.id}`;
-      const sub = document.createElement('span'); sub.className = 'roster-sub';
-      sub.textContent = `${p.weapon || 'Unknown weapon'}${p.spotted ? ' · spotted' : ''}`;
-      mid.append(nm, sub);
-      const hp = document.createElement('span'); hp.className = 'im-mono';
-      hp.textContent = p.alive ? `${p.health} HP` : 'DEAD';
-      btn.append(dot, mid, hp);
-      btn.addEventListener('click', () => {
-        lastState.selectedId = p.id;
-        sendToHost('ACTION', { type: 'select-player', id: p.id });
-        renderRoster(); renderInspector();
-      });
-      li.append(btn); frag.append(li);
-    }
-    list.replaceChildren(frag);
     renderInspector();
   }
 
-  byId('roster-search').addEventListener('input', renderRoster);
-  byId('roster-team').addEventListener('change', renderRoster);
-  byId('roster-sort').addEventListener('change', renderRoster);
+  byId('roster-search').addEventListener('input', () => renderRoster(true));
+  byId('roster-team').addEventListener('change', () => renderRoster(true));
+  byId('roster-sort').addEventListener('change', () => renderRoster(true));
   byId('btn-clear-player').addEventListener('click', () => {
     lastState.selectedId = null;
     sendToHost('ACTION', { type: 'select-player', id: null });
-    renderRoster(); renderInspector();
+    renderRoster(true); renderInspector();
   });
 
   // Hosting proxy (routed through overlay_view's real http://127.0.0.1:PORT origin).

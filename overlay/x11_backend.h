@@ -34,56 +34,104 @@ inline constexpr unsigned int x11_lock_mask_permutations[]{
     lock_mask | mod2_mask,
 };
 
-inline void x11_set_premap_wm_state(const runtime_libs& libs, Display* xdisplay, Window xid, bool fullscreen) {
-    if (!xdisplay || xid == 0 || !libs.XInternAtom || !libs.XChangeProperty || !libs.XFlush) {
+struct x11_atoms {
+    Atom wm_state{0};
+    Atom above{0};
+    Atom sticky{0};
+    Atom skip_taskbar{0};
+    Atom skip_pager{0};
+    Atom fullscreen{0};
+};
+
+class scoped_gdk_x11_error_trap {
+public:
+    scoped_gdk_x11_error_trap(const runtime_libs& libs, void* gdk_display)
+        : libs_{libs}, gdk_display_{gdk_display} {
+        if (gdk_display_ && libs_.gdk_x11_display_error_trap_push && libs_.gdk_x11_display_error_trap_pop_ignored) {
+            libs_.gdk_x11_display_error_trap_push(gdk_display_);
+            active_ = true;
+        }
+    }
+
+    ~scoped_gdk_x11_error_trap() {
+        if (active_) {
+            libs_.gdk_x11_display_error_trap_pop_ignored(gdk_display_);
+        }
+    }
+
+    scoped_gdk_x11_error_trap(const scoped_gdk_x11_error_trap&) = delete;
+    scoped_gdk_x11_error_trap& operator=(const scoped_gdk_x11_error_trap&) = delete;
+
+private:
+    const runtime_libs& libs_;
+    void* gdk_display_{nullptr};
+    bool active_{false};
+};
+
+inline void x11_init_atoms(const runtime_libs& libs, void* gdk_display, Display* xdisplay, x11_atoms& atoms) {
+    if (!xdisplay || !libs.XInternAtom) {
         return;
     }
-    const Atom wm_state = libs.XInternAtom(xdisplay, "_NET_WM_STATE", 0);
+    scoped_gdk_x11_error_trap trap(libs, gdk_display);
+    atoms.wm_state = libs.XInternAtom(xdisplay, "_NET_WM_STATE", 0);
+    atoms.above = libs.XInternAtom(xdisplay, "_NET_WM_STATE_ABOVE", 0);
+    atoms.sticky = libs.XInternAtom(xdisplay, "_NET_WM_STATE_STICKY", 0);
+    atoms.skip_taskbar = libs.XInternAtom(xdisplay, "_NET_WM_STATE_SKIP_TASKBAR", 0);
+    atoms.skip_pager = libs.XInternAtom(xdisplay, "_NET_WM_STATE_SKIP_PAGER", 0);
+    atoms.fullscreen = libs.XInternAtom(xdisplay, "_NET_WM_STATE_FULLSCREEN", 0);
+}
+
+inline void x11_set_premap_wm_state(const runtime_libs& libs, void* gdk_display, Display* xdisplay, Window xid,
+                                    const x11_atoms& atoms, bool fullscreen) {
+    if (!xdisplay || xid == 0 || atoms.wm_state == 0 || !libs.XChangeProperty || !libs.XFlush) {
+        return;
+    }
+    scoped_gdk_x11_error_trap trap(libs, gdk_display);
     Atom flags[5]{
-        libs.XInternAtom(xdisplay, "_NET_WM_STATE_ABOVE", 0),
-        libs.XInternAtom(xdisplay, "_NET_WM_STATE_STICKY", 0),
-        libs.XInternAtom(xdisplay, "_NET_WM_STATE_SKIP_TASKBAR", 0),
-        libs.XInternAtom(xdisplay, "_NET_WM_STATE_SKIP_PAGER", 0),
+        atoms.above,
+        atoms.sticky,
+        atoms.skip_taskbar,
+        atoms.skip_pager,
         0,
     };
     int count = 4;
-    if (fullscreen) {
-        flags[count++] = libs.XInternAtom(xdisplay, "_NET_WM_STATE_FULLSCREEN", 0);
+    if (fullscreen && atoms.fullscreen != 0) {
+        flags[count++] = atoms.fullscreen;
     }
-    libs.XChangeProperty(xdisplay, xid, wm_state, x11_xa_atom, 32, x11_prop_mode_replace,
+    libs.XChangeProperty(xdisplay, xid, atoms.wm_state, x11_xa_atom, 32, x11_prop_mode_replace,
                          reinterpret_cast<const unsigned char*>(flags), count);
     libs.XFlush(xdisplay);
 }
 
-inline void x11_assert_above_stacking(const runtime_libs& libs, Display* xdisplay, Window xid) {
-    if (!xdisplay || xid == 0 || !libs.XDefaultRootWindow || !libs.XInternAtom || !libs.XSendEvent ||
+inline void x11_assert_above_stacking(const runtime_libs& libs, void* gdk_display, Display* xdisplay, Window xid,
+                                      const x11_atoms& atoms) {
+    if (!xdisplay || xid == 0 || atoms.wm_state == 0 || !libs.XDefaultRootWindow || !libs.XSendEvent ||
         !libs.XRaiseWindow || !libs.XFlush) {
         return;
     }
+    scoped_gdk_x11_error_trap trap(libs, gdk_display);
     const Window root = libs.XDefaultRootWindow(xdisplay);
-    const Atom wm_state = libs.XInternAtom(xdisplay, "_NET_WM_STATE", 0);
-    const Atom above = libs.XInternAtom(xdisplay, "_NET_WM_STATE_ABOVE", 0);
-    const Atom sticky = libs.XInternAtom(xdisplay, "_NET_WM_STATE_STICKY", 0);
 
     x_event_buffer event{};
     event.xclient.type = x11_client_message;
     event.xclient.window = xid;
-    event.xclient.message_type = wm_state;
+    event.xclient.message_type = atoms.wm_state;
     event.xclient.format = 32;
     event.xclient.data.l[0] = x11_net_wm_state_add;
-    event.xclient.data.l[1] = static_cast<long>(above);
-    event.xclient.data.l[2] = static_cast<long>(sticky);
+    event.xclient.data.l[1] = static_cast<long>(atoms.above);
+    event.xclient.data.l[2] = static_cast<long>(atoms.sticky);
     event.xclient.data.l[3] = 1;
     libs.XSendEvent(xdisplay, root, 0, x11_substructure_redirect_mask | x11_substructure_notify_mask, &event);
     libs.XRaiseWindow(xdisplay, xid);
     libs.XFlush(xdisplay);
 }
 
-inline void x11_apply_xshape_input(const runtime_libs& libs, Display* xdisplay, Window xid, bool xshape_available,
-                                   bool click_through) {
+inline void x11_apply_xshape_input(const runtime_libs& libs, void* gdk_display, Display* xdisplay, Window xid,
+                                   bool xshape_available, bool click_through) {
     if (!xdisplay || xid == 0 || !xshape_available || !libs.XFlush) {
         return;
     }
+    scoped_gdk_x11_error_trap trap(libs, gdk_display);
     if (click_through) {
         if (libs.XShapeCombineRectangles) {
             const XRectangle empty{};

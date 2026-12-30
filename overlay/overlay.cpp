@@ -16,11 +16,13 @@
 #include "wayland_backend.h"
 #include "x11_backend.h"
 
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -33,7 +35,6 @@ constexpr int cairo_operator_clear = 0;
 constexpr int glib_io_in = 1;
 
 constexpr int webkit_cache_model_document_viewer = 0;
-constexpr int webkit_process_model_shared_secondary = 0;
 constexpr int webkit_inject_top_frame = 1;
 constexpr int webkit_script_at_document_start = 0;
 constexpr int webkit_style_level_user = 0;
@@ -45,6 +46,9 @@ constexpr int webkit_process_oom = 1;
 constexpr unsigned int retry_delay_ms = 2000;
 constexpr unsigned int crash_reload_delay_ms = 1000;
 constexpr unsigned int save_debounce_ms = 250;
+constexpr std::size_t max_queued_control_js = 8;
+constexpr auto js_in_flight_watchdog = std::chrono::seconds{5};
+constexpr auto x11_raise_min_interval = std::chrono::milliseconds{500};
 
 enum class active_backend {
     wayland_layer_shell,
@@ -69,15 +73,31 @@ void connect_signal(const runtime_libs& libs, void* instance, const char* signal
     libs.g_signal_connect_data(instance, signal, reinterpret_cast<GCallback>(handler), data, nullptr, 0);
 }
 
+// Bounded 1-in-flight WebKit JS evaluation channel with coalesced state delivery
+// so async GTask/IPC messages and JSC scripts can never pile up and OOM WebKitWebProcess.
+struct web_js_channel {
+    void* view{nullptr};
+    int in_flight{0};
+    std::chrono::steady_clock::time_point last_dispatch{};
+    std::string pending_state_js;
+    std::deque<std::string> pending_control_js;
+
+    void clear_pending() {
+        pending_state_js.clear();
+        pending_control_js.clear();
+    }
+};
+
 struct overlay_state {
     runtime_libs libs;
     overlay_options options;
     active_backend backend{active_backend::x11};
     bool fullscreen{true};
     bool main_loop_running{false};
-    bool quitting{false};
+    std::atomic<bool> quitting{false};
     bool xshape_available{false};
     bool showing_waiting_page{false};
+    bool overlay_load_started{false};
     bool overlay_loaded_once{false};
     bool overlay_view_hidden{false};
     bool config_dirty{false};
@@ -92,12 +112,21 @@ struct overlay_state {
     // Window 1: full-monitor transparent click-through overlay
     void* overlay_window{nullptr};
     void* overlay_view{nullptr};
+    void* cached_font_face{nullptr};
     Display* xdisplay{nullptr};
     Window xid{0};
+    x11_atoms atoms;
+    std::chrono::steady_clock::time_point last_x11_raise{};
+    int last_shape_width{0};
+    int last_shape_height{0};
+    bool last_shape_applied{false};
+    bool last_shape_view_hidden{false};
 
     // Window 2: standalone Dear ImGui-styled settings & control window
     void* menu_window{nullptr};
     void* menu_view{nullptr};
+    web_js_channel overlay_js;
+    web_js_channel menu_js;
 
     // Overlay-only configuration state (isolated from browser localStorage)
     std::string settings_path;
@@ -110,14 +139,19 @@ struct overlay_state {
     radar_snapshot direct_snapshot;
     std::string direct_status;
     unsigned int direct_hz{0};
+    std::uint64_t last_direct_version{0};
     std::chrono::steady_clock::time_point last_direct_menu_push{};
     std::chrono::steady_clock::time_point last_direct_web_push{};
     source_mode last_direct_source_mode{source_mode::waiting};
     std::string last_direct_diagnostic;
+    unsigned int direct_tick_id{0};
+    unsigned int direct_timeout_id{0};
 
     control_server ipc;
+    x11_hotkey_listener* x11_hotkeys{nullptr};
     unsigned int ipc_source_id{0};
     unsigned int retry_source_id{0};
+    unsigned int menu_reload_source_id{0};
     unsigned int save_source_id{0};
     unsigned int sigint_source_id{0};
     unsigned int sigterm_source_id{0};
@@ -161,15 +195,112 @@ double overlay_draw_height(const overlay_state& state) {
     return static_cast<double>(std::max(1, state.target_rect.height));
 }
 
+void pump_js_channel(overlay_state& state, web_js_channel& ch, GAsyncReadyCallback done_cb);
+
+void finish_js_channel(overlay_state& state, web_js_channel& ch, void* source_obj, void* async_result,
+                       GAsyncReadyCallback done_cb) {
+    GError* err = nullptr;
+    if (state.libs.webkit_web_view_evaluate_javascript && state.libs.webkit_web_view_evaluate_javascript_finish) {
+        if (void* val = state.libs.webkit_web_view_evaluate_javascript_finish(source_obj, async_result, &err)) {
+            state.libs.g_object_unref(val);
+        }
+    } else if (state.libs.webkit_web_view_run_javascript_finish) {
+        if (void* res = state.libs.webkit_web_view_run_javascript_finish(source_obj, async_result, &err)) {
+            if (state.libs.webkit_javascript_result_unref) {
+                state.libs.webkit_javascript_result_unref(res);
+            }
+        }
+    }
+    if (err) {
+        state.libs.g_error_free(err);
+    }
+
+    if (ch.in_flight > 0) {
+        --ch.in_flight;
+    }
+    if (state.quitting.load() || !ch.view || source_obj != ch.view) {
+        return;
+    }
+    pump_js_channel(state, ch, done_cb);
+}
+
+void on_menu_js_done(void* source_obj, void* async_result, void* user_data) {
+    if (auto* state = static_cast<overlay_state*>(user_data)) {
+        finish_js_channel(*state, state->menu_js, source_obj, async_result, &on_menu_js_done);
+    }
+}
+
+void on_overlay_js_done(void* source_obj, void* async_result, void* user_data) {
+    if (auto* state = static_cast<overlay_state*>(user_data)) {
+        finish_js_channel(*state, state->overlay_js, source_obj, async_result, &on_overlay_js_done);
+    }
+}
+
+void pump_js_channel(overlay_state& state, web_js_channel& ch, GAsyncReadyCallback done_cb) {
+    if (state.quitting.load() || !ch.view) {
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (ch.in_flight > 0) {
+        if (now - ch.last_dispatch < js_in_flight_watchdog) {
+            return;
+        }
+        ch.in_flight = 0;
+    }
+
+    std::string script;
+    if (!ch.pending_control_js.empty()) {
+        script = std::move(ch.pending_control_js.front());
+        ch.pending_control_js.pop_front();
+    } else if (!ch.pending_state_js.empty()) {
+        script = std::move(ch.pending_state_js);
+        ch.pending_state_js.clear();
+    } else {
+        return;
+    }
+
+    ++ch.in_flight;
+    ch.last_dispatch = now;
+    if (state.libs.webkit_web_view_evaluate_javascript && state.libs.webkit_web_view_evaluate_javascript_finish) {
+        state.libs.webkit_web_view_evaluate_javascript(
+            ch.view, script.c_str(), static_cast<std::ptrdiff_t>(script.size()), nullptr, nullptr, nullptr, done_cb,
+            &state);
+    } else {
+        state.libs.webkit_web_view_run_javascript(ch.view, script.c_str(), nullptr, done_cb, &state);
+    }
+}
+
+void enqueue_js_state(overlay_state& state, web_js_channel& ch, GAsyncReadyCallback done_cb, std::string script) {
+    if (state.quitting.load() || !ch.view) {
+        return;
+    }
+    ch.pending_state_js = std::move(script);
+    pump_js_channel(state, ch, done_cb);
+}
+
+void enqueue_js_control(overlay_state& state, web_js_channel& ch, GAsyncReadyCallback done_cb, std::string script) {
+    if (state.quitting.load() || !ch.view) {
+        return;
+    }
+    if (ch.pending_control_js.size() >= max_queued_control_js) {
+        ch.pending_control_js.pop_front();
+    }
+    ch.pending_control_js.push_back(std::move(script));
+    pump_js_channel(state, ch, done_cb);
+}
+
+bool is_menu_visible(const overlay_state& state) {
+    return state.menu_window != nullptr && state.libs.gtk_widget_get_visible(state.menu_window) != 0;
+}
+
 void push_direct_state_to_menu(overlay_state& state) {
-    if (!state.menu_view || state.quitting || !is_direct_memory_mode(state)) {
+    if (!state.menu_view || state.quitting.load() || !is_direct_memory_mode(state) || !is_menu_visible(state)) {
         return;
     }
     const std::string payload = build_direct_menu_state_json(
         state.direct_snapshot, state.render_cfg, state.selected_player_id, state.direct_hz, state.direct_status,
         overlay_draw_width(state));
-    const std::string js = build_js_json_call("__sladarMenuState", payload);
-    state.libs.webkit_web_view_run_javascript(state.menu_view, js.c_str(), nullptr, nullptr, nullptr);
+    enqueue_js_state(state, state.menu_js, &on_menu_js_done, build_js_json_call("__sladarMenuState", payload));
     state.last_direct_menu_push = std::chrono::steady_clock::now();
     state.last_direct_source_mode = state.direct_snapshot.source;
     state.last_direct_diagnostic =
@@ -177,54 +308,97 @@ void push_direct_state_to_menu(overlay_state& state) {
 }
 
 void push_direct_snapshot_to_overlay_view(overlay_state& state) {
-    if (!state.overlay_view || state.quitting || !is_direct_memory_mode(state) || state.render_cfg.boxes ||
+    if (!state.overlay_view || state.quitting.load() || !is_direct_memory_mode(state) || state.render_cfg.boxes ||
         state.showing_waiting_page) {
         return;
     }
     const std::string json = snapshot_json(state.direct_snapshot);
-    const std::string js = build_js_json_call("__sladarOverlayDirectSnapshot", json);
-    state.libs.webkit_web_view_run_javascript(state.overlay_view, js.c_str(), nullptr, nullptr, nullptr);
+    enqueue_js_state(state, state.overlay_js, &on_overlay_js_done,
+                     build_js_json_call("__sladarOverlayDirectSnapshot", json));
     state.last_direct_web_push = std::chrono::steady_clock::now();
 }
 
-int on_direct_snapshot_idle(void* user_data) {
-    auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || state->quitting) {
-        return 0;
+void poll_direct_snapshot_on_ui_thread(overlay_state& state) {
+    if (state.quitting.load() || !is_direct_memory_mode(state)) {
+        return;
     }
-    state->direct_runner.clear_notify_flag();
-    if (!is_direct_memory_mode(*state)) {
-        return 0;
+    const std::uint64_t version = state.direct_runner.version();
+    if (version == state.last_direct_version) {
+        return;
     }
-
-    state->direct_runner.latest(state->direct_snapshot, state->direct_status, state->direct_hz);
+    state.last_direct_version = version;
+    state.direct_runner.latest(state.direct_snapshot, state.direct_status, state.direct_hz);
 
     const auto now = std::chrono::steady_clock::now();
-    if (use_native_cairo_boxes(*state)) {
-        if (state->overlay_window) {
-            state->libs.gtk_widget_queue_draw(state->overlay_window);
+    if (use_native_cairo_boxes(state)) {
+        if (state.overlay_window) {
+            state.libs.gtk_widget_queue_draw(state.overlay_window);
         }
     } else {
-        const bool mode_changed = state->direct_snapshot.source != state->last_direct_source_mode;
-        if (mode_changed || (now - state->last_direct_web_push) >= std::chrono::milliseconds{16}) {
-            push_direct_snapshot_to_overlay_view(*state);
+        const bool mode_changed = state.direct_snapshot.source != state.last_direct_source_mode;
+        if (mode_changed || (now - state.last_direct_web_push) >= std::chrono::milliseconds{33}) {
+            push_direct_snapshot_to_overlay_view(state);
         }
     }
 
-    const std::string& diag =
-        state->direct_snapshot.diagnostic.empty() ? state->direct_status : state->direct_snapshot.diagnostic;
-    const bool status_changed =
-        state->direct_snapshot.source != state->last_direct_source_mode || diag != state->last_direct_diagnostic;
-    if (status_changed || (now - state->last_direct_menu_push) >= std::chrono::milliseconds{150}) {
-        push_direct_state_to_menu(*state);
+    if (is_menu_visible(state)) {
+        const std::string& diag =
+            state.direct_snapshot.diagnostic.empty() ? state.direct_status : state.direct_snapshot.diagnostic;
+        const bool status_changed =
+            state.direct_snapshot.source != state.last_direct_source_mode || diag != state.last_direct_diagnostic;
+        if (status_changed || (now - state.last_direct_menu_push) >= std::chrono::milliseconds{250}) {
+            push_direct_state_to_menu(state);
+        }
     }
-    return 0;
 }
 
-void on_direct_runner_notify(void* user_data) {
+int on_overlay_tick(void*, void*, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (state && !state->quitting) {
-        state->libs.g_idle_add(&on_direct_snapshot_idle, state);
+    if (!state || state->quitting.load() || !is_direct_memory_mode(*state)) {
+        if (state) {
+            state->direct_tick_id = 0;
+        }
+        return 0;
+    }
+    poll_direct_snapshot_on_ui_thread(*state);
+    return 1;
+}
+
+int on_direct_poll_timeout(void* user_data) {
+    auto* state = static_cast<overlay_state*>(user_data);
+    if (!state || state->quitting.load() || !is_direct_memory_mode(*state)) {
+        if (state) {
+            state->direct_timeout_id = 0;
+        }
+        return 0;
+    }
+    poll_direct_snapshot_on_ui_thread(*state);
+    return 1;
+}
+
+void stop_direct_ui_pump(overlay_state& state) {
+    if (state.direct_tick_id != 0 && state.overlay_window && state.libs.gtk_widget_remove_tick_callback) {
+        state.libs.gtk_widget_remove_tick_callback(state.overlay_window, state.direct_tick_id);
+        state.direct_tick_id = 0;
+    }
+    cancel_source(state, state.direct_timeout_id);
+}
+
+void start_direct_ui_pump(overlay_state& state) {
+    if (state.quitting.load()) {
+        return;
+    }
+    if (state.overlay_window && state.libs.gtk_widget_add_tick_callback) {
+        if (state.direct_tick_id == 0) {
+            state.direct_tick_id =
+                state.libs.gtk_widget_add_tick_callback(state.overlay_window, &on_overlay_tick, &state, nullptr);
+        }
+        // Low-frequency fallback timer (100 ms) ensures menu status still refreshes if a compositor pauses ticks.
+        if (state.direct_timeout_id == 0) {
+            state.direct_timeout_id = state.libs.g_timeout_add(100, &on_direct_poll_timeout, &state);
+        }
+    } else if (state.direct_timeout_id == 0) {
+        state.direct_timeout_id = state.libs.g_timeout_add(8, &on_direct_poll_timeout, &state);
     }
 }
 
@@ -249,7 +423,7 @@ int on_save_config_timeout(void* user_data) {
 
 void schedule_config_save(overlay_state& state) {
     state.config_dirty = true;
-    if (state.quitting || state.save_source_id != 0) {
+    if (state.quitting.load() || state.save_source_id != 0) {
         return;
     }
     state.save_source_id = state.libs.g_timeout_add(save_debounce_ms, &on_save_config_timeout, &state);
@@ -267,30 +441,31 @@ void apply_rgba_visual(const runtime_libs& libs, void* window) {
     }
 }
 
-void configure_low_resource_webkit(const runtime_libs& libs, void* view, unsigned int memory_limit_mb) {
-    if (libs.webkit_web_context_get_default) {
-        if (void* context = libs.webkit_web_context_get_default()) {
-            if (libs.webkit_web_context_set_cache_model) {
-                libs.webkit_web_context_set_cache_model(context, webkit_cache_model_document_viewer);
-            }
-            if (libs.webkit_web_context_set_process_model) {
-                libs.webkit_web_context_set_process_model(context, webkit_process_model_shared_secondary);
-            }
-            if (memory_limit_mb > 0 && libs.webkit_web_context_get_website_data_manager &&
-                libs.webkit_website_data_manager_set_memory_pressure_settings &&
-                libs.webkit_memory_pressure_settings_new && libs.webkit_memory_pressure_settings_set_memory_limit &&
-                libs.webkit_memory_pressure_settings_free) {
-                if (void* data_manager = libs.webkit_web_context_get_website_data_manager(context)) {
-                    if (void* pressure = libs.webkit_memory_pressure_settings_new()) {
-                        libs.webkit_memory_pressure_settings_set_memory_limit(pressure, memory_limit_mb);
-                        libs.webkit_website_data_manager_set_memory_pressure_settings(data_manager, pressure);
-                        libs.webkit_memory_pressure_settings_free(pressure);
-                    }
-                }
+void configure_webkit_context(const runtime_libs& libs, unsigned int memory_limit_mb) {
+    if (!libs.webkit_web_context_get_default) {
+        return;
+    }
+    void* context = libs.webkit_web_context_get_default();
+    if (!context) {
+        return;
+    }
+    if (libs.webkit_web_context_set_cache_model) {
+        libs.webkit_web_context_set_cache_model(context, webkit_cache_model_document_viewer);
+    }
+    if (memory_limit_mb > 0 && libs.webkit_web_context_get_website_data_manager &&
+        libs.webkit_website_data_manager_set_memory_pressure_settings && libs.webkit_memory_pressure_settings_new &&
+        libs.webkit_memory_pressure_settings_set_memory_limit && libs.webkit_memory_pressure_settings_free) {
+        if (void* data_manager = libs.webkit_web_context_get_website_data_manager(context)) {
+            if (void* pressure = libs.webkit_memory_pressure_settings_new()) {
+                libs.webkit_memory_pressure_settings_set_memory_limit(pressure, memory_limit_mb);
+                libs.webkit_website_data_manager_set_memory_pressure_settings(data_manager, pressure);
+                libs.webkit_memory_pressure_settings_free(pressure);
             }
         }
     }
+}
 
+void configure_low_resource_webkit_view(const runtime_libs& libs, void* view) {
     if (!view || !libs.webkit_web_view_get_settings) {
         return;
     }
@@ -326,11 +501,24 @@ void configure_low_resource_webkit(const runtime_libs& libs, void* view, unsigne
 }
 
 // Keep the overlay window 100% click-through at all times on both Wayland and X11.
-void apply_overlay_click_through(const overlay_state& state) {
-    if (!state.overlay_window) {
+void apply_overlay_click_through(overlay_state& state, bool force = false) {
+    if (!state.overlay_window || state.quitting.load()) {
         return;
     }
     const runtime_libs& libs = state.libs;
+    const int alloc_w =
+        libs.gtk_widget_get_allocated_width ? libs.gtk_widget_get_allocated_width(state.overlay_window) : 0;
+    const int alloc_h =
+        libs.gtk_widget_get_allocated_height ? libs.gtk_widget_get_allocated_height(state.overlay_window) : 0;
+    if (!force && state.last_shape_applied && alloc_w == state.last_shape_width &&
+        alloc_h == state.last_shape_height && state.overlay_view_hidden == state.last_shape_view_hidden) {
+        return;
+    }
+    state.last_shape_applied = true;
+    state.last_shape_width = alloc_w;
+    state.last_shape_height = alloc_h;
+    state.last_shape_view_hidden = state.overlay_view_hidden;
+
     void* win_gdk = libs.gtk_widget_get_window(state.overlay_window);
     void* view_gdk = state.overlay_view ? libs.gtk_widget_get_window(state.overlay_view) : nullptr;
 
@@ -347,52 +535,67 @@ void apply_overlay_click_through(const overlay_state& state) {
     }
     libs.cairo_region_destroy(empty_region);
 
-    // Trigger a frame commit so Wayland applies wl_surface_set_input_region immediately.
-    libs.gtk_widget_queue_draw(state.overlay_window);
-
     if (state.backend == active_backend::x11) {
-        x11_apply_xshape_input(libs, state.xdisplay, state.xid, state.xshape_available, true);
+        x11_apply_xshape_input(libs, state.gdk_display, state.xdisplay, state.xid, state.xshape_available, true);
+    } else {
+        // Trigger a frame commit so Wayland applies wl_surface_set_input_region immediately.
+        libs.gtk_widget_queue_draw(state.overlay_window);
     }
 }
 
-void push_config_to_overlay(const overlay_state& state) {
-    if (!state.overlay_view || state.quitting || state.config_json.empty()) {
+void push_config_to_overlay(overlay_state& state) {
+    if (!state.overlay_view || state.quitting.load() || state.config_json.empty()) {
         return;
     }
     const std::string envelope = "{\"type\":\"config\",\"config\":" + state.config_json + "}";
-    const std::string js = build_js_json_call("__sladarOverlayApply", envelope);
-    state.libs.webkit_web_view_run_javascript(state.overlay_view, js.c_str(), nullptr, nullptr, nullptr);
+    enqueue_js_control(state, state.overlay_js, &on_overlay_js_done,
+                       build_js_json_call("__sladarOverlayApply", envelope));
 }
 
-void push_action_to_overlay(const overlay_state& state, std::string_view action_json) {
-    if (!state.overlay_view || state.quitting) {
+void push_action_to_overlay(overlay_state& state, std::string_view action_json) {
+    if (!state.overlay_view || state.quitting.load()) {
         return;
     }
-    const std::string js = build_js_json_call("__sladarOverlayApply", action_json);
-    state.libs.webkit_web_view_run_javascript(state.overlay_view, js.c_str(), nullptr, nullptr, nullptr);
+    enqueue_js_control(state, state.overlay_js, &on_overlay_js_done,
+                       build_js_json_call("__sladarOverlayApply", action_json));
 }
 
 void set_menu_visible(overlay_state& state, bool visible) {
-    if (!state.menu_window || state.quitting) {
+    if (!state.menu_window || state.quitting.load()) {
         return;
     }
     if (visible) {
         state.libs.gtk_widget_show_all(state.menu_window);
         state.libs.gtk_window_present(state.menu_window);
+        if (is_direct_memory_mode(state)) {
+            push_direct_state_to_menu(state);
+        } else {
+            push_action_to_overlay(state, "{\"type\":\"ping\"}");
+        }
     } else {
+        state.menu_js.pending_state_js.clear();
         state.libs.gtk_widget_hide(state.menu_window);
     }
 }
 
-void request_shutdown(overlay_state& state) {
-    if (state.quitting) {
+void request_shutdown(overlay_state& state, void* already_destroying_widget = nullptr) {
+    if (state.quitting.exchange(true)) {
         return;
     }
-    state.quitting = true;
+    stop_direct_ui_pump(state);
     state.direct_runner.stop();
+    if (state.x11_hotkeys) {
+        state.x11_hotkeys->stop();
+    }
     cancel_source(state, state.retry_source_id);
+    cancel_source(state, state.menu_reload_source_id);
     cancel_source(state, state.save_source_id);
     flush_saved_config(state);
+
+    state.overlay_js.clear_pending();
+    state.menu_js.clear_pending();
+    state.overlay_js.view = nullptr;
+    state.menu_js.view = nullptr;
 
     void* menu_win = state.menu_window;
     void* overlay_win = state.overlay_window;
@@ -401,10 +604,10 @@ void request_shutdown(overlay_state& state) {
     state.overlay_window = nullptr;
     state.overlay_view = nullptr;
 
-    if (menu_win) {
+    if (menu_win && menu_win != already_destroying_widget) {
         state.libs.gtk_widget_destroy(menu_win);
     }
-    if (overlay_win) {
+    if (overlay_win && overlay_win != already_destroying_widget) {
         state.libs.gtk_widget_destroy(overlay_win);
     }
     if (state.main_loop_running) {
@@ -460,7 +663,7 @@ bool resolve_monitor(overlay_state& state, std::string& error) {
 }
 
 void apply_monitor_resolution(overlay_state& state) {
-    if (!state.overlay_window || state.quitting) {
+    if (!state.overlay_window || state.quitting.load()) {
         return;
     }
     const runtime_libs& libs = state.libs;
@@ -483,34 +686,39 @@ void apply_monitor_resolution(overlay_state& state) {
     }
 }
 
-void sync_data_source_and_render_mode(overlay_state& state) {
-    if (state.quitting) {
+void sync_data_source_and_render_mode(overlay_state& state, bool force_menu_refresh = false) {
+    if (state.quitting.load()) {
         return;
     }
     const bool want_direct = is_direct_memory_mode(state);
     const bool want_cairo = use_native_cairo_boxes(state);
     const bool was_running = state.direct_runner.is_running();
+    const bool was_hidden = state.overlay_view_hidden;
 
     if (want_direct) {
-        state.direct_runner.start(&on_direct_runner_notify, &state, state.render_cfg.poll_ms, state.render_cfg.boxes);
+        state.direct_runner.start(nullptr, nullptr, state.render_cfg.poll_ms, state.render_cfg.boxes);
+        start_direct_ui_pump(state);
     } else if (was_running) {
+        stop_direct_ui_pump(state);
         state.direct_runner.stop();
         state.direct_snapshot = radar_snapshot{};
         state.direct_status.clear();
         state.direct_hz = 0;
+        state.last_direct_version = 0;
         state.last_direct_diagnostic.clear();
         state.last_direct_source_mode = source_mode::waiting;
     }
 
     if (want_cairo) {
         cancel_source(state, state.retry_source_id);
+        state.overlay_js.pending_state_js.clear();
         if (state.overlay_view && !state.overlay_view_hidden) {
             state.libs.gtk_widget_hide(state.overlay_view);
             state.overlay_view_hidden = true;
             if (!state.fullscreen) {
                 apply_monitor_resolution(state);
             }
-            apply_overlay_click_through(state);
+            apply_overlay_click_through(state, true);
         }
         if (state.overlay_window) {
             state.libs.gtk_widget_queue_draw(state.overlay_window);
@@ -519,9 +727,10 @@ void sync_data_source_and_render_mode(overlay_state& state) {
         if (state.overlay_view && state.overlay_view_hidden) {
             state.libs.gtk_widget_show(state.overlay_view);
             state.overlay_view_hidden = false;
-            apply_overlay_click_through(state);
+            apply_overlay_click_through(state, true);
         }
-        if (state.overlay_view && (!state.overlay_loaded_once || state.showing_waiting_page)) {
+        if (state.overlay_view && (!state.overlay_load_started || state.showing_waiting_page)) {
+            state.overlay_load_started = true;
             state.showing_waiting_page = false;
             state.last_load_error.clear();
             state.libs.webkit_web_view_load_uri(state.overlay_view, state.options.url.c_str());
@@ -531,12 +740,16 @@ void sync_data_source_and_render_mode(overlay_state& state) {
         }
     }
 
+    const bool mode_transitioned = (want_direct != was_running) || (want_cairo != was_hidden);
     if (want_direct) {
         if (!was_running) {
+            state.last_direct_version = state.direct_runner.version();
             state.direct_runner.latest(state.direct_snapshot, state.direct_status, state.direct_hz);
         }
-        push_direct_state_to_menu(state);
-        if (!want_cairo) {
+        if (mode_transitioned || force_menu_refresh) {
+            push_direct_state_to_menu(state);
+        }
+        if (!want_cairo && mode_transitioned) {
             push_direct_snapshot_to_overlay_view(state);
         }
     } else if (was_running) {
@@ -558,15 +771,17 @@ void handle_remote_command(overlay_state& state, remote_command cmd) {
             set_menu_visible(state, false);
             break;
         case remote_command::reload:
-            if (is_direct_memory_mode(state) && !state.quitting) {
+            if (is_direct_memory_mode(state) && !state.quitting.load()) {
                 state.direct_runner.stop();
                 state.direct_snapshot = radar_snapshot{};
                 state.direct_hz = 0;
-                state.direct_runner.start(&on_direct_runner_notify, &state, state.render_cfg.poll_ms,
-                                          state.render_cfg.boxes);
+                state.last_direct_version = 0;
+                state.direct_runner.start(nullptr, nullptr, state.render_cfg.poll_ms, state.render_cfg.boxes);
+                start_direct_ui_pump(state);
                 push_direct_state_to_menu(state);
             }
-            if (state.overlay_view && !state.quitting && !use_native_cairo_boxes(state)) {
+            if (state.overlay_view && !state.quitting.load() && !use_native_cairo_boxes(state)) {
+                state.overlay_load_started = true;
                 state.showing_waiting_page = false;
                 state.libs.webkit_web_view_load_uri(state.overlay_view, state.options.url.c_str());
             }
@@ -603,8 +818,8 @@ int on_overlay_draw(void* widget, void* cr, void* user_data) {
                 height = static_cast<double>(ah);
             }
         }
-        draw_cairo_boxes(state->libs, cr, width, height, state->direct_snapshot, state->render_cfg,
-                         state->selected_player_id);
+        draw_cairo_boxes(state->libs, cr, state->cached_font_face, width, height, state->direct_snapshot,
+                         state->render_cfg, state->selected_player_id);
         return 1;
     }
     return 0;
@@ -619,43 +834,47 @@ void on_screen_changed(void* widget, void*, void* user_data) {
 
 void on_monitors_or_size_changed(void*, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || state->quitting || !state->fullscreen) {
+    if (!state || state->quitting.load() || !state->fullscreen) {
         return;
     }
     std::string ignored_error;
     if (resolve_monitor(*state, ignored_error)) {
         apply_monitor_resolution(*state);
-        apply_overlay_click_through(*state);
+        apply_overlay_click_through(*state, true);
     }
 }
 
 void on_overlay_size_allocate(void*, void*, void* user_data) {
-    const auto* state = static_cast<const overlay_state*>(user_data);
-    if (state && !state->quitting) {
+    auto* state = static_cast<overlay_state*>(user_data);
+    if (state && !state->quitting.load()) {
         apply_overlay_click_through(*state);
     }
 }
 
-int on_overlay_state_or_map(void*, void*, void* user_data) {
-    const auto* state = static_cast<const overlay_state*>(user_data);
-    if (state && !state->quitting) {
+int on_overlay_map_or_state(void*, void*, void* user_data) {
+    auto* state = static_cast<overlay_state*>(user_data);
+    if (state && !state->quitting.load()) {
         apply_overlay_click_through(*state);
         if (state->backend == active_backend::x11) {
-            x11_assert_above_stacking(state->libs, state->xdisplay, state->xid);
+            const auto now = std::chrono::steady_clock::now();
+            if (now - state->last_x11_raise >= x11_raise_min_interval) {
+                state->last_x11_raise = now;
+                x11_assert_above_stacking(state->libs, state->gdk_display, state->xdisplay, state->xid, state->atoms);
+            }
         }
     }
     return 0;
 }
 
-void on_any_window_destroy(void*, void* user_data) {
+void on_any_window_destroy(void* widget, void* user_data) {
     if (auto* state = static_cast<overlay_state*>(user_data)) {
-        request_shutdown(*state);
+        request_shutdown(*state, widget);
     }
 }
 
 void on_menu_title_notify(void* web_view, void*, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || state->quitting) {
+    if (!state || state->quitting.load()) {
         return;
     }
     const char* title = state->libs.webkit_web_view_get_title(web_view);
@@ -688,6 +907,10 @@ void on_menu_title_notify(void* web_view, void*, void* user_data) {
                 }
             } else if (message->payload.find("\"ping\"") != std::string::npos && is_direct_memory_mode(*state)) {
                 push_direct_state_to_menu(*state);
+            } else if (message->payload.find("\"hosting-req\"") != std::string::npos && state->overlay_view &&
+                       !state->overlay_load_started) {
+                state->overlay_load_started = true;
+                state->libs.webkit_web_view_load_uri(state->overlay_view, state->options.url.c_str());
             }
             push_action_to_overlay(*state, message->payload);
         }
@@ -704,7 +927,7 @@ void on_menu_title_notify(void* web_view, void*, void* user_data) {
 
 void on_overlay_title_notify(void* web_view, void*, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || state->quitting || !state->menu_view) {
+    if (!state || state->quitting.load() || !state->menu_view) {
         return;
     }
     const char* title = state->libs.webkit_web_view_get_title(web_view);
@@ -716,14 +939,14 @@ void on_overlay_title_notify(void* web_view, void*, void* user_data) {
         return;
     }
     if (message->kind == "STATE") {
-        if (is_direct_memory_mode(*state)) {
+        if (is_direct_memory_mode(*state) || !is_menu_visible(*state)) {
             return;
         }
-        const std::string js = build_js_json_call("__sladarMenuState", message->payload);
-        state->libs.webkit_web_view_run_javascript(state->menu_view, js.c_str(), nullptr, nullptr, nullptr);
+        enqueue_js_state(*state, state->menu_js, &on_menu_js_done,
+                         build_js_json_call("__sladarMenuState", message->payload));
     } else if (message->kind == "HOSTING_RES") {
-        const std::string js = build_js_json_call("__sladarMenuHostingRes", message->payload);
-        state->libs.webkit_web_view_run_javascript(state->menu_view, js.c_str(), nullptr, nullptr, nullptr);
+        enqueue_js_control(*state, state->menu_js, &on_menu_js_done,
+                           build_js_json_call("__sladarMenuHostingRes", message->payload));
     }
 }
 
@@ -752,7 +975,7 @@ int on_sigusr1(void* user_data) {
 
 int on_control_socket_ready(int, int, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || state->quitting) {
+    if (!state || state->quitting.load()) {
         if (state) {
             state->ipc_source_id = 0;
         }
@@ -763,7 +986,7 @@ int on_control_socket_ready(int, int, void* user_data) {
         if (cmd != remote_command::none) {
             handle_remote_command(*state, cmd);
         }
-        if (state->quitting) {
+        if (state->quitting.load()) {
             state->ipc_source_id = 0;
             return 0;
         }
@@ -772,7 +995,7 @@ int on_control_socket_ready(int, int, void* user_data) {
 }
 
 int on_hotkey_toggle_idle(void* user_data) {
-    if (auto* state = static_cast<overlay_state*>(user_data)) {
+    if (auto* state = static_cast<overlay_state*>(user_data); state && !state->quitting.load()) {
         handle_remote_command(*state, remote_command::toggle_menu);
     }
     return 0;
@@ -784,23 +1007,38 @@ int on_retry_load(void* user_data) {
         return 0;
     }
     state->retry_source_id = 0;
-    if (state->quitting || !state->overlay_view) {
+    if (state->quitting.load() || !state->overlay_view || use_native_cairo_boxes(*state)) {
         return 0;
     }
+    state->overlay_load_started = true;
     state->libs.webkit_web_view_load_uri(state->overlay_view, state->options.url.c_str());
     return 0;
 }
 
 void schedule_retry(overlay_state& state, unsigned int delay_ms) {
-    if (state.quitting || state.retry_source_id != 0) {
+    if (state.quitting.load() || state.retry_source_id != 0) {
         return;
     }
     state.retry_source_id = state.libs.g_timeout_add(delay_ms, &on_retry_load, &state);
 }
 
+int on_menu_reload_timeout(void* user_data) {
+    auto* state = static_cast<overlay_state*>(user_data);
+    if (!state) {
+        return 0;
+    }
+    state->menu_reload_source_id = 0;
+    if (state->quitting.load() || !state->menu_view) {
+        return 0;
+    }
+    const std::string menu_html = build_imgui_menu_html(state->config_json, state->options.url);
+    state->libs.webkit_web_view_load_html(state->menu_view, menu_html.c_str(), state->options.url.c_str());
+    return 0;
+}
+
 int on_overlay_load_failed(void* web_view, int, const char* failing_uri, const GError* error, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || state->quitting || !state->overlay_view) {
+    if (!state || state->quitting.load() || !state->overlay_view) {
         return 1;
     }
     if (error && error->domain == state->libs.webkit_network_error_quark() &&
@@ -816,10 +1054,12 @@ int on_overlay_load_failed(void* web_view, int, const char* failing_uri, const G
                                    : std::string{"connection failed"};
     if (use_native_cairo_boxes(*state)) {
         // Direct Memory Enemy Box mode runs standalone without requiring the Sladar web server.
+        state->overlay_load_started = false;
         state->showing_waiting_page = true;
         state->last_load_error = detail;
         return 1;
     }
+    state->overlay_load_started = false;
     if (!state->showing_waiting_page || detail != state->last_load_error) {
         std::fprintf(stderr, "Sladar overlay: could not load %s (%s); retrying every %u s\n",
                      state->options.url.c_str(), detail.c_str(), retry_delay_ms / 1000U);
@@ -834,7 +1074,7 @@ int on_overlay_load_failed(void* web_view, int, const char* failing_uri, const G
 
 void on_overlay_load_changed(void* web_view, int load_event, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || state->quitting || load_event != webkit_load_finished) {
+    if (!state || state->quitting.load() || load_event != webkit_load_finished) {
         return;
     }
     const char* uri = state->libs.webkit_web_view_get_uri(web_view);
@@ -857,9 +1097,9 @@ void on_overlay_load_changed(void* web_view, int load_event, void* user_data) {
     }
 }
 
-void on_web_process_terminated(void*, int reason, void* user_data) {
+void on_overlay_web_process_terminated(void*, int reason, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
-    if (!state || state->quitting) {
+    if (!state || state->quitting.load()) {
         return;
     }
     const char* label = "terminated";
@@ -868,9 +1108,33 @@ void on_web_process_terminated(void*, int reason, void* user_data) {
     } else if (reason == webkit_process_oom) {
         label = "exceeded memory limit";
     }
-    std::fprintf(stderr, "Sladar overlay: WebKit web process %s; reloading\n", label);
+    std::fprintf(stderr, "Sladar overlay: overlay WebKit web process %s\n", label);
+    state->overlay_js.clear_pending();
+    state->overlay_load_started = false;
+    state->overlay_loaded_once = false;
     state->showing_waiting_page = false;
-    schedule_retry(*state, crash_reload_delay_ms);
+    if (!use_native_cairo_boxes(*state)) {
+        schedule_retry(*state, crash_reload_delay_ms);
+    }
+}
+
+void on_menu_web_process_terminated(void*, int reason, void* user_data) {
+    auto* state = static_cast<overlay_state*>(user_data);
+    if (!state || state->quitting.load()) {
+        return;
+    }
+    const char* label = "terminated";
+    if (reason == webkit_process_crashed) {
+        label = "crashed";
+    } else if (reason == webkit_process_oom) {
+        label = "exceeded memory limit";
+    }
+    std::fprintf(stderr, "Sladar overlay: ImGui menu WebKit web process %s; reloading\n", label);
+    state->menu_js.clear_pending();
+    if (state->menu_reload_source_id == 0) {
+        state->menu_reload_source_id =
+            state->libs.g_timeout_add(crash_reload_delay_ms, &on_menu_reload_timeout, state);
+    }
 }
 
 int on_context_menu(void*, void*, void*, void*, void*) {
@@ -1009,19 +1273,23 @@ int main(int argc, char** argv) {
         apply_monitor_resolution(state);
     }
 
+    if (libs.cairo_toy_font_face_create) {
+        state.cached_font_face =
+            libs.cairo_toy_font_face_create("sans-serif", cairo_font_slant_normal, cairo_font_weight_bold);
+    }
+
     connect_signal(libs, overlay_win, "screen-changed", &on_screen_changed, &state);
     connect_signal(libs, overlay_win, "draw", &on_overlay_draw, &state);
     connect_signal(libs, overlay_win, "size-allocate", &on_overlay_size_allocate, &state);
-    connect_signal(libs, overlay_win, "map-event", &on_overlay_state_or_map, &state);
-    connect_signal(libs, overlay_win, "configure-event", &on_overlay_state_or_map, &state);
-    connect_signal(libs, overlay_win, "window-state-event", &on_overlay_state_or_map, &state);
+    connect_signal(libs, overlay_win, "map-event", &on_overlay_map_or_state, &state);
+    connect_signal(libs, overlay_win, "window-state-event", &on_overlay_map_or_state, &state);
     connect_signal(libs, overlay_win, "destroy", &on_any_window_destroy, &state);
     if (state.screen) {
         connect_signal(libs, state.screen, "monitors-changed", &on_monitors_or_size_changed, &state);
         connect_signal(libs, state.screen, "size-changed", &on_monitors_or_size_changed, &state);
     }
 
-    configure_low_resource_webkit(libs, nullptr, state.options.memory_limit_mb);
+    configure_webkit_context(libs, state.options.memory_limit_mb);
 
     void* overlay_mgr = libs.webkit_user_content_manager_new();
     void* overlay_css = libs.webkit_user_style_sheet_new(overlay_view_stylesheet, webkit_inject_top_frame,
@@ -1038,7 +1306,8 @@ int main(int argc, char** argv) {
     void* overlay_view = libs.webkit_web_view_new_with_user_content_manager(overlay_mgr);
     libs.g_object_unref(overlay_mgr);
     state.overlay_view = overlay_view;
-    configure_low_resource_webkit(libs, overlay_view, 0);
+    state.overlay_js.view = overlay_view;
+    configure_low_resource_webkit_view(libs, overlay_view);
 
     const GdkRGBA transparent{0.0, 0.0, 0.0, 0.0};
     libs.webkit_web_view_set_background_color(overlay_view, &transparent);
@@ -1046,7 +1315,7 @@ int main(int argc, char** argv) {
     connect_signal(libs, overlay_view, "notify::title", &on_overlay_title_notify, &state);
     connect_signal(libs, overlay_view, "load-failed", &on_overlay_load_failed, &state);
     connect_signal(libs, overlay_view, "load-changed", &on_overlay_load_changed, &state);
-    connect_signal(libs, overlay_view, "web-process-terminated", &on_web_process_terminated, &state);
+    connect_signal(libs, overlay_view, "web-process-terminated", &on_overlay_web_process_terminated, &state);
     connect_signal(libs, overlay_view, "context-menu", &on_context_menu, &state);
     connect_signal(libs, overlay_view, "create", &on_create_view, &state);
 
@@ -1063,6 +1332,7 @@ int main(int argc, char** argv) {
             state.xdisplay = libs.gdk_x11_display_get_xdisplay(state.gdk_display);
         }
         if (state.xdisplay && libs.XShapeQueryExtension) {
+            scoped_gdk_x11_error_trap trap(libs, state.gdk_display);
             int shape_event = 0;
             int shape_error = 0;
             state.xshape_available = libs.XShapeQueryExtension(state.xdisplay, &shape_event, &shape_error) != 0;
@@ -1070,14 +1340,16 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "Sladar overlay: XShape extension unavailable; click-through may not work\n");
             }
         }
-        x11_set_premap_wm_state(libs, state.xdisplay, state.xid, state.fullscreen);
+        x11_init_atoms(libs, state.gdk_display, state.xdisplay, state.atoms);
+        x11_set_premap_wm_state(libs, state.gdk_display, state.xdisplay, state.xid, state.atoms, state.fullscreen);
     }
 
-    apply_overlay_click_through(state);
+    apply_overlay_click_through(state, true);
     libs.gtk_widget_show_all(overlay_win);
-    apply_overlay_click_through(state);
+    apply_overlay_click_through(state, true);
     if (state.backend == active_backend::x11) {
-        x11_assert_above_stacking(libs, state.xdisplay, state.xid);
+        state.last_x11_raise = std::chrono::steady_clock::now();
+        x11_assert_above_stacking(libs, state.gdk_display, state.xdisplay, state.xid, state.atoms);
     }
 
     // -------------------------------------------------------------------------
@@ -1096,12 +1368,14 @@ int main(int argc, char** argv) {
     void* menu_view = libs.webkit_web_view_new_with_user_content_manager(menu_mgr);
     libs.g_object_unref(menu_mgr);
     state.menu_view = menu_view;
-    configure_low_resource_webkit(libs, menu_view, 0);
+    state.menu_js.view = menu_view;
+    configure_low_resource_webkit_view(libs, menu_view);
 
     const GdkRGBA menu_bg{14.0 / 255.0, 16.0 / 255.0, 21.0 / 255.0, 1.0};
     libs.webkit_web_view_set_background_color(menu_view, &menu_bg);
 
     connect_signal(libs, menu_view, "notify::title", &on_menu_title_notify, &state);
+    connect_signal(libs, menu_view, "web-process-terminated", &on_menu_web_process_terminated, &state);
     connect_signal(libs, menu_view, "context-menu", &on_context_menu, &state);
     connect_signal(libs, menu_view, "create", &on_create_view, &state);
 
@@ -1114,8 +1388,7 @@ int main(int argc, char** argv) {
         libs.gtk_window_present(menu_win);
     }
 
-    libs.webkit_web_view_load_uri(overlay_view, state.options.url.c_str());
-    sync_data_source_and_render_mode(state);
+    sync_data_source_and_render_mode(state, true);
 
     // Start local Unix control socket + signals (+ optional X11 hotkey for hiding/showing menu window).
     std::string ipc_error;
@@ -1126,6 +1399,7 @@ int main(int argc, char** argv) {
     }
 
     x11_hotkey_listener x11_hotkeys;
+    state.x11_hotkeys = &x11_hotkeys;
     if (state.backend == active_backend::x11) {
         std::string hotkey_error;
         if (!x11_hotkeys.start(libs, state.options.hotkey, &on_hotkey_toggle_idle, &state, hotkey_error)) {
@@ -1148,9 +1422,13 @@ int main(int argc, char** argv) {
     libs.gtk_main();
     state.main_loop_running = false;
 
-    state.quitting = true;
+    state.quitting.store(true);
+    stop_direct_ui_pump(state);
     state.direct_runner.stop();
+    x11_hotkeys.stop();
+    state.x11_hotkeys = nullptr;
     cancel_source(state, state.retry_source_id);
+    cancel_source(state, state.menu_reload_source_id);
     cancel_source(state, state.save_source_id);
     flush_saved_config(state);
     cancel_source(state, state.ipc_source_id);
@@ -1158,6 +1436,9 @@ int main(int argc, char** argv) {
     cancel_source(state, state.sigterm_source_id);
     cancel_source(state, state.sigusr1_source_id);
     state.ipc.stop();
-    x11_hotkeys.stop();
+    if (state.cached_font_face && libs.cairo_font_face_destroy) {
+        libs.cairo_font_face_destroy(state.cached_font_face);
+        state.cached_font_face = nullptr;
+    }
     return 0;
 }

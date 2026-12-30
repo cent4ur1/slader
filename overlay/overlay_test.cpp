@@ -382,6 +382,18 @@ void test_box_projection_and_health_gradient() {
               menu_json.find("\"fpsHz\":240") != std::string::npos &&
               menu_json.find("\"FrontEnemy\"") != std::string::npos,
           "build_direct_menu_state_json produces valid ImGui menu payload");
+
+    // Verify UTF-8 sanitizer never passes truncated/invalid bytes or control chars to Cairo.
+    char clean[32]{};
+    const std::string bad_utf8 = std::string{"Bot\x01\x1f"} + "\xD0" + "\xE2\x82" + "OK" + "\xFF";
+    const std::size_t n = sanitize_utf8_to_buf(bad_utf8, clean, sizeof(clean));
+    check(n > 0 && std::string_view{clean} == "Bot???OK?",
+          "sanitize_utf8_to_buf strips control chars and replaces broken UTF-8 tails");
+    char tiny[5]{};
+    const std::string emoji = "AB\xF0\x9F\x98\x80";  // 2 ASCII + 4-byte UTF-8 emoji
+    const std::size_t tn = sanitize_utf8_to_buf(emoji, tiny, sizeof(tiny));
+    check(tn == 2 && std::string_view{tiny} == "AB",
+          "sanitize_utf8_to_buf never splits multi-byte UTF-8 across buffer capacity");
 }
 
 // Synthetic in-memory process fixture (unrelated offsets) verifying that capture_players_fast
@@ -408,9 +420,10 @@ public:
 
     [[nodiscard]] bool read(std::uintptr_t address, void* output, std::size_t size) const noexcept override {
         auto* dst = static_cast<std::uint8_t*>(output);
-        for (std::size_t i = 0; i < size; ++i) {
-            const auto it = mem_.find(address + i);
-            dst[i] = (it != mem_.end()) ? it->second : 0U;
+        std::memset(dst, 0, size);
+        const std::uintptr_t end_addr = address + size;
+        for (auto it = mem_.lower_bound(address); it != mem_.end() && it->first < end_addr; ++it) {
+            dst[it->first - address] = it->second;
         }
         return true;
     }
@@ -599,8 +612,51 @@ void test_direct_fast_capture_parity_with_live_source() {
         runner.latest(latest, status, hz);
         runner.stop();
         check(!runner.is_running() && notifications.load() >= 2 && latest.source == source_mode::live &&
-                  latest.players.size() == 2 && status.find("12345") != std::string::npos,
+                  latest.players.size() == 2 && status.find("12345") != std::string::npos && runner.version() >= 2,
               "direct_memory_runner streams live snapshots across fast and full modes and joins cleanly");
+    }
+
+    // Stress-test high-frequency fast capture + zero-alloc box projection with reusable scratch buffer.
+    {
+        mem->write_val(local_pawn + static_cast<std::uintptr_t>(b.eye_angles), vec3{0.0F, -18.0F, 0.0F});
+        std::vector<std::uint8_t> scratch;
+        std::array<projected_enemy_box, 64> boxes{};
+        const overlay_render_config cfg = parse_overlay_render_config(default_overlay_config_json);
+        std::size_t total_boxes = 0;
+        for (std::uint64_t iter = 0; iter < 5000; ++iter) {
+            const radar_snapshot snap = capture_players_fast(*mem, b, iter + 1, &scratch);
+            total_boxes += compute_enemy_boxes_into(snap, cfg, 1920.0, 1080.0, boxes.data(), boxes.size());
+        }
+        check(scratch.size() == (64U + 1U) * static_cast<std::size_t>(b.identity_size) && total_boxes == 5000U,
+              "5000-iteration fast capture + zero-alloc box projection stress loop completes cleanly");
+    }
+
+    // Verify a single transient identity check failure does not drop an active session.
+    {
+        std::atomic<int> discover_calls{0};
+        std::atomic<int> alive_checks{0};
+        direct_memory_runner runner(
+            [mem, b, &discover_calls](std::string& diag) -> std::optional<direct_memory_runner::attached_session> {
+                discover_calls.fetch_add(1);
+                diag.clear();
+                direct_memory_runner::attached_session s;
+                s.identity = process_identity{12345U, 999U};
+                s.memory = mem;
+                s.bindings = b;
+                s.full_source = std::make_shared<live_source>(mem, b, 12345U);
+                return s;
+            },
+            [&alive_checks](const process_identity&) {
+                const int n = alive_checks.fetch_add(1);
+                return n != 0;  // Single transient miss on first check, then healthy.
+            });
+        runner.start(nullptr, nullptr, 4U, true);
+        for (int i = 0; i < 120 && alive_checks.load() < 2; ++i) {
+            usleep(10000);
+        }
+        runner.stop();
+        check(discover_calls.load() == 1 && alive_checks.load() >= 2,
+              "single transient identity check glitch does not trigger redundant re-attachment");
     }
 }
 

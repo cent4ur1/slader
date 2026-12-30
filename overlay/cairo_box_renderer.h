@@ -145,21 +145,83 @@ inline std::optional<box_camera_frame> build_box_camera(const player_snapshot* l
     };
 }
 
-inline std::vector<projected_enemy_box> compute_enemy_boxes(const radar_snapshot& snapshot,
-                                                            const overlay_render_config& cfg, double width,
-                                                            double height) {
-    std::vector<projected_enemy_box> boxes;
-    if (!cfg.boxes || !cfg.enemies || width <= 1.0 || height <= 1.0) {
-        return boxes;
+// Sanitizes arbitrary game strings into valid, control-character-free UTF-8
+// so Cairo's text API never enters CAIRO_STATUS_INVALID_STRING on truncated names.
+inline std::size_t sanitize_utf8_to_buf(std::string_view input, char* out, std::size_t capacity) noexcept {
+    if (!out || capacity == 0) {
+        return 0;
+    }
+    const std::size_t limit = capacity - 1;
+    std::size_t written = 0;
+    std::size_t index = 0;
+    while (index < input.size() && written < limit) {
+        const auto ch = static_cast<unsigned char>(input[index]);
+        if (ch < 0x80U) {
+            if (ch >= 0x20U && ch != 0x7FU) {
+                out[written++] = static_cast<char>(ch);
+            }
+            ++index;
+            continue;
+        }
+        std::size_t length = 0;
+        if (ch >= 0xc2U && ch <= 0xdfU) {
+            length = 2;
+        } else if (ch >= 0xe0U && ch <= 0xefU) {
+            length = 3;
+        } else if (ch >= 0xf0U && ch <= 0xf4U) {
+            length = 4;
+        }
+        bool valid = length != 0 && index + length <= input.size();
+        if (valid) {
+            for (std::size_t off = 1; off < length; ++off) {
+                if ((static_cast<unsigned char>(input[index + off]) & 0xc0U) != 0x80U) {
+                    valid = false;
+                    break;
+                }
+            }
+        }
+        if (valid && length == 3) {
+            const auto second = static_cast<unsigned char>(input[index + 1]);
+            valid = !(ch == 0xe0U && second < 0xa0U) && !(ch == 0xedU && second >= 0xa0U);
+        }
+        if (valid && length == 4) {
+            const auto second = static_cast<unsigned char>(input[index + 1]);
+            valid = !(ch == 0xf0U && second < 0x90U) && !(ch == 0xf4U && second >= 0x90U);
+        }
+        if (!valid) {
+            out[written++] = '?';
+            ++index;
+            continue;
+        }
+        if (written + length > limit) {
+            break;
+        }
+        for (std::size_t off = 0; off < length; ++off) {
+            out[written++] = input[index + off];
+        }
+        index += length;
+    }
+    out[written] = '\0';
+    return written;
+}
+
+inline std::size_t compute_enemy_boxes_into(const radar_snapshot& snapshot, const overlay_render_config& cfg,
+                                            double width, double height, projected_enemy_box* out_boxes,
+                                            std::size_t max_boxes) noexcept {
+    if (!out_boxes || max_boxes == 0 || !cfg.boxes || !cfg.enemies || width <= 1.0 || height <= 1.0) {
+        return 0;
     }
     const player_snapshot* local = find_local_player(snapshot);
     const auto camera = build_box_camera(local, cfg.box_fov, width);
     if (!camera) {
-        return boxes;
+        return 0;
     }
 
-    boxes.reserve(snapshot.players.size());
+    std::size_t count = 0;
     for (const auto& player : snapshot.players) {
+        if (count >= max_boxes) {
+            break;
+        }
         if (!player.alive || !is_enemy_player(snapshot, player)) {
             continue;
         }
@@ -230,7 +292,7 @@ inline std::vector<projected_enemy_box> compute_enemy_boxes(const radar_snapshot
         const double center_dist = std::hypot(px - camera->origin_x, py - camera->origin_y,
                                               (pz + box_height * 0.5) - camera->origin_z) *
                                    source_units_to_meters;
-        boxes.push_back(projected_enemy_box{
+        out_boxes[count++] = projected_enemy_box{
             &player,
             min_depth,
             center_dist,
@@ -238,18 +300,26 @@ inline std::vector<projected_enemy_box> compute_enemy_boxes(const radar_snapshot
             clamped_top,
             clamped_right,
             clamped_bottom,
-        });
+        };
     }
 
     // Painter's order: farthest enemy first, closest on top.
-    std::sort(boxes.begin(), boxes.end(),
+    std::sort(out_boxes, out_boxes + count,
               [](const projected_enemy_box& a, const projected_enemy_box& b) { return a.depth > b.depth; });
-    return boxes;
+    return count;
+}
+
+inline std::vector<projected_enemy_box> compute_enemy_boxes(const radar_snapshot& snapshot,
+                                                            const overlay_render_config& cfg, double width,
+                                                            double height) {
+    std::array<projected_enemy_box, 64> buf{};
+    const std::size_t count = compute_enemy_boxes_into(snapshot, cfg, width, height, buf.data(), buf.size());
+    return std::vector<projected_enemy_box>(buf.begin(), buf.begin() + static_cast<std::ptrdiff_t>(count));
 }
 
 // Native Cairo renderer for Direct Memory Enemy Boxes: draws directly on the GTK3
-// transparent ARGB overlay surface with zero WebKit IPC, JSON, or software compositing overhead.
-inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, double width, double height,
+// transparent ARGB overlay surface with zero heap allocations per frame and zero WebKit overhead.
+inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, void* cached_font_face, double width, double height,
                              const radar_snapshot& snapshot, const overlay_render_config& cfg,
                              std::optional<std::uint32_t> selected_id) {
     if (!cr || width <= 1.0 || height <= 1.0 || !libs.cairo_rectangle || !libs.cairo_stroke || !libs.cairo_fill) {
@@ -287,7 +357,8 @@ inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, double width, d
         return;
     }
 
-    const auto boxes = compute_enemy_boxes(snapshot, cfg, width, height);
+    std::array<projected_enemy_box, 64> boxes{};
+    const std::size_t box_count = compute_enemy_boxes_into(snapshot, cfg, width, height, boxes.data(), boxes.size());
     const double box_r = static_cast<double>(cfg.box_color.r) / 255.0;
     const double box_g = static_cast<double>(cfg.box_color.g) / 255.0;
     const double box_b = static_cast<double>(cfg.box_color.b) / 255.0;
@@ -298,10 +369,16 @@ inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, double width, d
     const double name_b = static_cast<double>(cfg.name_color.b) / 255.0;
     const double name_a = static_cast<double>(cfg.name_color.a) / 255.0;
 
-    const bool can_draw_text = libs.cairo_select_font_face && libs.cairo_set_font_size && libs.cairo_text_extents &&
+    const bool has_font_setter =
+        (cached_font_face != nullptr && libs.cairo_set_font_face != nullptr) || libs.cairo_select_font_face != nullptr;
+    const bool can_draw_text = has_font_setter && libs.cairo_set_font_size && libs.cairo_text_extents &&
                                libs.cairo_show_text && libs.cairo_move_to;
     if (can_draw_text) {
-        libs.cairo_select_font_face(cr, "sans-serif", cairo_font_slant_normal, cairo_font_weight_bold);
+        if (cached_font_face && libs.cairo_set_font_face) {
+            libs.cairo_set_font_face(cr, cached_font_face);
+        } else {
+            libs.cairo_select_font_face(cr, "sans-serif", cairo_font_slant_normal, cairo_font_weight_bold);
+        }
         libs.cairo_set_font_size(cr, 11.5);
     }
     if (libs.cairo_set_line_join) {
@@ -309,7 +386,8 @@ inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, double width, d
     }
 
     const std::array<double, 2> select_dash{4.0, 3.0};
-    for (const auto& box : boxes) {
+    for (std::size_t idx = 0; idx < box_count; ++idx) {
+        const projected_enemy_box& box = boxes[idx];
         const player_snapshot& player = *box.player;
         const double w = box.right - box.left;
         const double h = box.bottom - box.top;
@@ -374,46 +452,60 @@ inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, double width, d
             }
         }
 
-        // Top nametag & optional weapon line
+        // Top nametag & optional weapon line (zero heap allocation, valid UTF-8 guaranteed)
         if (!can_draw_text) {
             continue;
         }
-        std::vector<std::string> lines;
-        lines.reserve(2);
+        std::array<char[192], 2> lines{};
+        std::size_t line_count = 0;
         if (cfg.show_name) {
-            std::string label = player.name.empty() ? ("Player " + std::to_string(player.id)) : player.name;
-            if (cfg.show_distance) {
-                label += " \xC2\xB7 " + std::to_string(static_cast<long>(std::lround(box.distance_m))) + " m";
+            char clean_name[140]{};
+            const std::size_t clean_len =
+                player.name.empty() ? 0 : sanitize_utf8_to_buf(player.name, clean_name, sizeof(clean_name));
+            if (clean_len == 0) {
+                std::snprintf(clean_name, sizeof(clean_name), "Player %u", player.id);
             }
-            lines.push_back(std::move(label));
+            if (cfg.show_distance) {
+                std::snprintf(lines[line_count], sizeof(lines[line_count]), "%s \xC2\xB7 %ld m", clean_name,
+                              static_cast<long>(std::lround(box.distance_m)));
+            } else {
+                std::snprintf(lines[line_count], sizeof(lines[line_count]), "%s", clean_name);
+            }
+            ++line_count;
         }
         if ((cfg.show_weapon || cfg.weapons) && !player.weapon.empty()) {
-            lines.push_back(player.weapon);
+            if (sanitize_utf8_to_buf(player.weapon, lines[line_count], sizeof(lines[line_count])) > 0) {
+                ++line_count;
+            }
         }
-        if (lines.empty()) {
+        if (line_count == 0) {
             continue;
         }
 
         const double cx = std::clamp((box.left + box.right) * 0.5, 60.0, std::max(60.0, width - 60.0));
-        const double base_y = std::max(14.0, box.top - 8.0 - static_cast<double>(lines.size() - 1) * 13.0);
-        for (std::size_t i = 0; i < lines.size(); ++i) {
-            const std::string& line = lines[i];
+        const double base_y = std::max(14.0, box.top - 8.0 - static_cast<double>(line_count - 1) * 13.0);
+        for (std::size_t i = 0; i < line_count; ++i) {
+            const char* line = lines[i];
             cairo_text_extents_t ext{};
-            libs.cairo_text_extents(cr, line.c_str(), &ext);
+            libs.cairo_text_extents(cr, line, &ext);
+            if (!std::isfinite(ext.width) || !std::isfinite(ext.x_bearing)) {
+                continue;
+            }
             const double tx = cx - (ext.width * 0.5 + ext.x_bearing);
             const double ty = base_y + static_cast<double>(i) * 13.0;
 
             if (libs.cairo_text_path) {
                 libs.cairo_new_path(cr);
                 libs.cairo_move_to(cr, tx, ty);
-                libs.cairo_text_path(cr, line.c_str());
+                libs.cairo_text_path(cr, line);
                 libs.cairo_set_source_rgba(cr, 4.0 / 255.0, 8.0 / 255.0, 10.0 / 255.0, 0.9 * name_a);
                 libs.cairo_set_line_width(cr, 3.0);
                 libs.cairo_stroke(cr);
             }
+            libs.cairo_new_path(cr);
             libs.cairo_move_to(cr, tx, ty);
             libs.cairo_set_source_rgba(cr, name_r, name_g, name_b, i == 0 ? name_a : name_a * 0.8);
-            libs.cairo_show_text(cr, line.c_str());
+            libs.cairo_show_text(cr, line);
         }
     }
 

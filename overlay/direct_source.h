@@ -247,7 +247,8 @@ inline bool valid_bindings(const radar_bindings& bindings) noexcept {
 // same handle/serial re-verification and bounds checks as sladar::live_source,
 // skipping only the 64-chunk world-item scan (grenades/dropped weapons) that boxes do not render.
 inline radar_snapshot capture_players_fast(const process_memory& memory, const radar_bindings& bindings,
-                                           std::uint64_t sequence) {
+                                           std::uint64_t sequence,
+                                           std::vector<std::uint8_t>* chunk0_scratch = nullptr) {
     using namespace direct_detail;
     radar_snapshot snapshot;
     snapshot.sequence = sequence;
@@ -277,15 +278,20 @@ inline radar_snapshot capture_players_fast(const process_memory& memory, const r
         }
 
         // Player controllers always occupy slots 1..64 in entity chunk 0.
-        // One bounded bulk copy avoids ~256 syscalls over empty slots while still
-        // verifying every occupied entity live against process memory after reading.
+        // One bounded bulk copy into a reusable buffer avoids ~256 syscalls over empty slots
+        // while still verifying every occupied entity live against process memory after reading.
         std::uintptr_t chunk0{};
         if (!memory.read(list, chunk0) || chunk0 == 0) {
             return snapshot;
         }
         const auto id_stride = static_cast<std::size_t>(bindings.identity_size);
-        const auto chunk0_bytes = memory.bytes(chunk0, (player_slots + 1U) * id_stride);
-        if (chunk0_bytes.empty()) {
+        const std::size_t needed_bytes = (player_slots + 1U) * id_stride;
+        std::vector<std::uint8_t> local_buf;
+        std::vector<std::uint8_t>& chunk0_bytes = chunk0_scratch ? *chunk0_scratch : local_buf;
+        if (chunk0_bytes.size() != needed_bytes) {
+            chunk0_bytes.resize(needed_bytes);
+        }
+        if (!memory.read(chunk0, chunk0_bytes.data(), needed_bytes)) {
             return snapshot;
         }
 
@@ -475,9 +481,14 @@ public:
         sleep_cv_.notify_all();
     }
 
-    // Called by the UI thread right before consuming latest() so concurrent updates schedule a fresh wakeup.
+    // Called by the UI thread right before consuming latest() when using callback wakeups.
     void clear_notify_flag() noexcept {
         notify_queued_.store(false);
+    }
+
+    // Lock-free monotonically increasing snapshot revision counter for GTK frame-clock polling.
+    [[nodiscard]] std::uint64_t version() const noexcept {
+        return version_.load(std::memory_order_acquire);
     }
 
     void latest(radar_snapshot& out_snapshot, std::string& out_status, unsigned int& out_hz) const {
@@ -566,6 +577,7 @@ private:
             latest_status_ = std::move(status);
             latest_hz_ = hz;
         }
+        version_.fetch_add(1, std::memory_order_release);
         if (on_update_ && !stop_requested_.load() && !notify_queued_.exchange(true)) {
             on_update_(user_data_);
         }
@@ -573,23 +585,31 @@ private:
 
     void run_loop() {
         constexpr auto retry_interval = std::chrono::seconds{2};
+        constexpr auto identity_check_interval = std::chrono::milliseconds{250};
         std::optional<attached_session> session;
         std::string diagnostic;
         std::uint64_t sequence = 1;
+        std::vector<std::uint8_t> chunk0_scratch;
 
         unsigned int capture_frames = 0;
         unsigned int current_hz = 0;
+        int missed_identity_checks = 0;
         auto hz_since = std::chrono::steady_clock::now();
+        auto next_identity_check = std::chrono::steady_clock::time_point::min();
 
         while (!stop_requested_.load()) {
             const auto started = std::chrono::steady_clock::now();
 
-            if (session) {
+            if (session && started >= next_identity_check) {
+                next_identity_check = started + identity_check_interval;
                 const bool still_alive = custom_alive_
                                              ? custom_alive_(session->identity)
                                              : (identify_process(session->identity.pid, "cs2") == session->identity);
-                if (!still_alive) {
+                if (still_alive) {
+                    missed_identity_checks = 0;
+                } else if (++missed_identity_checks >= 2) {
                     session.reset();
+                    missed_identity_checks = 0;
                     current_hz = 0;
                     capture_frames = 0;
                 }
@@ -609,13 +629,20 @@ private:
                     continue;
                 }
                 hz_since = std::chrono::steady_clock::now();
+                next_identity_check = hz_since + identity_check_interval;
+                missed_identity_checks = 0;
                 capture_frames = 0;
             }
 
             const bool fast_players = players_only_.load();
-            radar_snapshot next = fast_players
-                                      ? capture_players_fast(*session->memory, session->bindings, sequence++)
-                                      : session->full_source->capture(sequence++);
+            radar_snapshot next =
+                fast_players ? capture_players_fast(*session->memory, session->bindings, sequence++, &chunk0_scratch)
+                             : session->full_source->capture(sequence++);
+
+            if (next.source == source_mode::waiting) {
+                // Capture read failed — force immediate process-identity check on next tick.
+                next_identity_check = std::chrono::steady_clock::time_point::min();
+            }
 
             ++capture_frames;
             const auto now = std::chrono::steady_clock::now();
@@ -646,6 +673,7 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<bool> stop_requested_{false};
     std::atomic<bool> notify_queued_{false};
+    std::atomic<std::uint64_t> version_{0};
     std::atomic<unsigned int> poll_ms_{default_poll_ms};
     std::atomic<bool> players_only_{true};
 
