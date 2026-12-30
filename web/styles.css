@@ -223,12 +223,6 @@ legend { padding: 0; font-weight: 650; margin-bottom: 6px; }
 .detail-grid dt { color: var(--muted); font-size: 11px; }
 .detail-wide { grid-column: 1 / -1; }
 .high-contrast { --text: #fff; --muted: #d6dae1; --border: #676f7d; --background: #090b0e; --panel: #121417; }
-html:has(body.transparent), body.transparent, body.transparent .map-viewport, body.transparent .topbar,
-body.transparent .side-panel, body.transparent .map-controls, body.transparent .diagnostic,
-body.transparent .panel-switcher, body.transparent button, body.transparent select,
-body.transparent input[type="search"], body.transparent input[type="password"],
-body.transparent .panel-toggle[aria-expanded="true"] { background: transparent; }
-body.transparent .side-panel { box-shadow: none; }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 
 @media (max-width: 640px) {

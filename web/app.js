@@ -27,18 +27,15 @@
   const defaults = Object.freeze({
     enemies: true, teammates: true, cones: false, names: true, health: true,
     armor: true, weapons: false, grenades: true, equipment: true, bomb: true, spotted: true,
-    rotate: false, follow: false, boxes: false, highContrast: false, reduceMotion: false, transparent: false,
+    rotate: false, follow: false, highContrast: false, reduceMotion: false,
     competitiveColors: false, zoom: 1, maxRange: 0, density: 'comfortable', map: '', colors: defaultColors
   });
-  // Perspective box projection: CS2 units, horizontal field of view in degrees, and standing eye/body dimensions.
-  const perspective = { fov: 90, eyeHeight: 64, playerHeight: 72, playerWidth: 26, near: 4 };
   const toggles = [
     ['show-enemies', 'enemies'], ['show-teammates', 'teammates'], ['show-cones', 'cones'],
     ['show-names', 'names'], ['show-health', 'health'], ['show-armor', 'armor'],
     ['show-weapons', 'weapons'], ['show-grenades', 'grenades'], ['show-equipment', 'equipment'], ['show-bomb', 'bomb'],
-    ['show-spotted', 'spotted'], ['rotate-map', 'rotate'], ['follow-local', 'follow'], ['show-boxes', 'boxes'],
-    ['high-contrast', 'highContrast'], ['reduce-motion', 'reduceMotion'],
-    ['transparent-background', 'transparent'], ['competitive-colors', 'competitiveColors']
+    ['show-spotted', 'spotted'], ['rotate-map', 'rotate'], ['follow-local', 'follow'],
+    ['high-contrast', 'highContrast'], ['reduce-motion', 'reduceMotion'], ['competitive-colors', 'competitiveColors']
   ];
   const colorKeys = Object.keys(defaultColors);
   const itemLayers = { grenade: 'grenades', bomb: 'bomb', equipment: 'equipment' };
@@ -246,7 +243,6 @@
       document.body.classList.toggle('compact', state.settings.density === 'compact');
       document.body.classList.toggle('high-contrast', state.settings.highContrast);
       document.body.classList.toggle('reduce-motion', state.settings.reduceMotion);
-      document.body.classList.toggle('transparent', state.settings.transparent);
       if (state.settings.reduceMotion) state.motion = null;
       requestDraw();
     }
@@ -320,12 +316,10 @@
       const ageSeconds = !fresh && state.snapshot && age !== null ? Math.floor(age / 1000) : null;
       const count = state.snapshot?.players.length || 0;
       const diagnostic = mode === 'demo' ? 'Synthetic data' : fresh ? state.snapshot?.diagnostic : '';
-      const autoNote = !state.settings.boxes && mode && mode !== 'demo' && !state.settings.map && !state.mapKey
+      const autoNote = mode && mode !== 'demo' && !state.settings.map && !state.mapKey
         ? mapSourceNotes[state.mapReport] || 'Choose a map to calibrate positions.' : '';
-      const boxesNote = state.settings.boxes && state.snapshot && !perspectiveCamera()
-        ? (state.local ? 'First-person boxes need local player eye angles.' : 'First-person boxes need a local player.') : '';
       const signature = JSON.stringify([mode, stale, degraded, ageSeconds, state.connected, state.attempted, count, diagnostic,
-        state.mapKey, Boolean(state.mapArtwork), state.mapError, autoNote, state.mapCatalogUnavailable, boxesNote]);
+        state.mapKey, Boolean(state.mapArtwork), state.mapError, autoNote, state.mapCatalogUnavailable]);
       if (signature === state.statusSignature) return;
       state.statusSignature = signature;
 
@@ -345,7 +339,7 @@
       const catalogNote = state.mapCatalogUnavailable ? 'Map list unavailable.' : '';
       ui.empty.hidden = Boolean(count || state.mapArtwork);
       ui.diagnostic.textContent = [connectionNote, sourceNote || (!count && mode === 'live' ? 'No players detected.' : ''),
-        mapNote, boxesNote, ui.empty.hidden ? autoNote : '', catalogNote].filter(Boolean).join(' · ');
+        mapNote, ui.empty.hidden ? autoNote : '', catalogNote].filter(Boolean).join(' · ');
 
       if (!ui.empty.hidden) {
         ui.emptyTitle.textContent = state.mapKey ? (state.mapError ? 'Map unavailable' : 'Loading map')
@@ -753,75 +747,6 @@
       ctx.textAlign = 'start';
     }
 
-    function perspectiveCamera() {
-      const local = state.local;
-      if (!local || !local.alive) return null;
-      const pose = state.motion?.players.get(local.id) || local;
-      if (!Number.isFinite(pose.yaw) || !Number.isFinite(pose.pitch)) return null;
-      return {
-        x: pose.position.x, y: pose.position.y, z: pose.position.z + perspective.eyeHeight,
-        yaw: pose.yaw * Math.PI / 180, pitch: pose.pitch * Math.PI / 180
-      };
-    }
-
-    // World-to-screen projection from the local player's eye. Source pitch is positive looking down.
-    function projectPerspective(camera, x, y, z) {
-      const cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch);
-      const cy = Math.cos(camera.yaw), sy = Math.sin(camera.yaw);
-      const dx = x - camera.x, dy = y - camera.y, dz = z - camera.z;
-      const forward = dx * cp * cy + dy * cp * sy - dz * sp;
-      if (forward <= perspective.near) return null;
-      const right = -dx * sy + dy * cy;
-      const up = dx * sp * cy + dy * sp * sy + dz * cp;
-      const focal = state.width / 2 / Math.tan(perspective.fov * Math.PI / 360);
-      return { x: state.width / 2 + right / forward * focal, y: state.height / 2 - up / forward * focal };
-    }
-
-    function drawBoxes(labels) {
-      const camera = perspectiveCamera();
-      if (!camera) return;
-      const rightX = -Math.sin(camera.yaw), rightY = Math.cos(camera.yaw);
-      const halfWidth = perspective.playerWidth / 2;
-      for (const player of state.snapshot.players) {
-        if (player.local || !player.alive || !visiblePlayer(player)) continue;
-        const pose = state.motion?.players.get(player.id) || player;
-        const { x, y, z } = pose.position;
-        const feet = projectPerspective(camera, x, y, z);
-        const head = projectPerspective(camera, x, y, z + perspective.playerHeight);
-        if (!feet || !head) continue;
-        const midZ = z + perspective.playerHeight / 2;
-        const left = projectPerspective(camera, x - rightX * halfWidth, y - rightY * halfWidth, midZ);
-        const right = projectPerspective(camera, x + rightX * halfWidth, y + rightY * halfWidth, midZ);
-        const height = Math.abs(feet.y - head.y);
-        if (height < 2) continue;
-        const width = left && right ? Math.max(1, Math.abs(right.x - left.x)) : height * 0.5;
-        const centerX = left && right ? (left.x + right.x) / 2 : (feet.x + head.x) / 2;
-        const top = Math.min(head.y, feet.y);
-        const boxX = centerX - width / 2;
-        if (boxX + width < -80 || boxX > state.width + 80 || top + height < -80 || top > state.height + 80) continue;
-        const color = playerColor(player);
-        ctx.strokeStyle = 'rgba(4,8,10,.75)';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(boxX, top, width, height);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(boxX, top, width, height);
-        if (state.settings.health) {
-          const fraction = Math.max(0, Math.min(100, player.health)) / 100;
-          ctx.fillStyle = 'rgba(4,8,10,.75)';
-          ctx.fillRect(boxX - 7, top - 1, 5, height + 2);
-          ctx.fillStyle = color;
-          ctx.fillRect(boxX - 6, top + height * (1 - fraction), 3, height * fraction);
-        }
-        if (state.settings.names) {
-          labels.push({
-            lines: [player.name || `Player ${player.id}`], point: { x: centerX, y: top - 1 },
-            color, priority: player.id === state.selectedId ? 2 : 0
-          });
-        }
-      }
-    }
-
     function drawItem(item, labels) {
       if (!Object.hasOwn(itemLayers, item.kind) || !state.settings[itemLayers[item.kind]]) return;
       const local = state.local;
@@ -892,15 +817,6 @@
       }
       ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
       ctx.clearRect(0, 0, state.width, state.height);
-      if (state.settings.boxes) {
-        state.layout = null;
-        if (!state.snapshot) return;
-        const labels = [];
-        drawBoxes(labels);
-        drawLabels(labels);
-        if (state.motion) requestDraw();
-        return;
-      }
       state.layout = sourceLayout();
       const layout = state.layout;
       ctx.save();

@@ -46,8 +46,6 @@ Entity scans cover at most 64 player slots and 32,768 identities. Identity chunk
 
 The UI's **View cones** are projections of reported eye angles. They are not ray casts and do not prove that a player can see through map geometry. An external read-only process must not invoke the engine's trace functions. `spotted` is only the engine-reported state when its optional schema binding and read are available. Missing values remain unavailable through the API and browser.
 
-**First-person boxes** are a browser-side perspective projection from the local player's reported position and eye angles onto the same canvas. The projection assumes a 90° horizontal field of view and standing eye and body dimensions; it uses no map geometry and does not test occlusion, so every eligible player is drawn through walls. When the local player's eye angles are unavailable, the view stays empty and reports the missing input in the diagnostics line. **Transparent background** is a presentation-only class on the page; it does not change collected data or API responses.
-
 ## Platform scope
 
 The current live backend targets x86-64 Linux CS2 through `process_vm_readv`. CMake rejects non-Linux and 32-bit targets. The live resolver uses x86-64 instruction signatures.
