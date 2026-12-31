@@ -317,6 +317,65 @@ inline std::vector<projected_enemy_box> compute_enemy_boxes(const radar_snapshot
     return std::vector<projected_enemy_box>(buf.begin(), buf.begin() + static_cast<std::ptrdiff_t>(count));
 }
 
+struct dirty_rect {
+    int x{};
+    int y{};
+    int width{};
+    int height{};
+
+    [[nodiscard]] bool empty() const noexcept {
+        return width <= 0 || height <= 0;
+    }
+};
+
+// Computes the minimal screen bounding rectangle covering both previous and current enemy boxes
+// (including healthbars, corner accents, selection outline, and centered nametag/weapon labels)
+// so Cairo only repaints and uploads damaged pixels instead of the entire monitor every frame.
+inline dirty_rect compute_boxes_dirty_rect(const projected_enemy_box* prev_boxes, std::size_t prev_count,
+                                           const projected_enemy_box* curr_boxes, std::size_t curr_count,
+                                           double width, double height) noexcept {
+    if (width <= 1.0 || height <= 1.0 || (prev_count == 0 && curr_count == 0)) {
+        return {};
+    }
+    const int max_w = static_cast<int>(std::ceil(width));
+    const int max_h = static_cast<int>(std::ceil(height));
+    double min_x = width;
+    double min_y = height;
+    double max_x = 0.0;
+    double max_y = 0.0;
+    bool any = false;
+
+    auto expand = [&](const projected_enemy_box* list, std::size_t count) {
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto& b = list[i];
+            const double cx = std::clamp((b.left + b.right) * 0.5, 60.0, std::max(60.0, width - 60.0));
+            const double x0 = std::min(b.left - 18.0, cx - 260.0);
+            const double x1 = std::max(b.right + 18.0, cx + 260.0);
+            const double y0 = b.top - 48.0;
+            const double y1 = b.bottom + 14.0;
+            min_x = std::min(min_x, x0);
+            min_y = std::min(min_y, y0);
+            max_x = std::max(max_x, x1);
+            max_y = std::max(max_y, y1);
+            any = true;
+        }
+    };
+    expand(prev_boxes, prev_count);
+    expand(curr_boxes, curr_count);
+    if (!any) {
+        return {};
+    }
+
+    const int ix0 = std::clamp(static_cast<int>(std::floor(min_x)), 0, max_w);
+    const int iy0 = std::clamp(static_cast<int>(std::floor(min_y)), 0, max_h);
+    const int ix1 = std::clamp(static_cast<int>(std::ceil(max_x)), 0, max_w);
+    const int iy1 = std::clamp(static_cast<int>(std::ceil(max_y)), 0, max_h);
+    if (ix1 <= ix0 || iy1 <= iy0) {
+        return {};
+    }
+    return dirty_rect{ix0, iy0, ix1 - ix0, iy1 - iy0};
+}
+
 // Fast visual equality check so GTK skips full-screen ARGB redraws when boxes have not moved.
 inline bool enemy_boxes_visually_equal(const projected_enemy_box* a, std::size_t a_count,
                                        const projected_enemy_box* b, std::size_t b_count,
@@ -353,7 +412,7 @@ inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, void* cached_fo
     libs.cairo_save(cr);
     libs.cairo_set_operator(cr, cairo_operator_over);
 
-    if (!cfg.transparent_background) {
+    if (!cfg.transparent_background && !(cfg.show_radar && cfg.radar_layout == "fullscreen")) {
         libs.cairo_set_source_rgba(cr, 13.0 / 255.0, 16.0 / 255.0, 21.0 / 255.0, 1.0);
         libs.cairo_rectangle(cr, 0.0, 0.0, width, height);
         libs.cairo_fill(cr);
@@ -615,17 +674,27 @@ inline void append_json_escaped(std::string& out, std::string_view text) {
 }
 
 // Builds the status + roster payload expected by window.__sladarMenuState when Direct Memory mode is active.
-inline std::string build_direct_menu_state_json(const radar_snapshot& snapshot, const overlay_render_config& cfg,
-                                                std::optional<std::uint32_t> selected_id, unsigned int capture_hz,
-                                                std::string_view status_note, double width) {
+// Builds a compact ImGui menu state JSON string directly from a live or web radar_snapshot.
+inline std::string build_menu_state_json(const radar_snapshot& snapshot, const overlay_render_config& cfg,
+                                         std::optional<std::uint32_t> selected_id, unsigned int capture_hz,
+                                         std::string_view status_note, double width, bool is_direct,
+                                         bool connected = true, bool attempted = true,
+                                         std::string_view map_report = {}) {
     const bool is_live = snapshot.source == source_mode::live;
     const bool is_demo = snapshot.source == source_mode::demo;
-    const bool fresh = is_live || is_demo;
-    const char* feed = snapshot.degraded && fresh ? "degraded" : is_live ? "live" : is_demo ? "demo" : "offline";
-    const char* label = snapshot.degraded && fresh ? "Degraded (Direct)"
-                        : is_live                  ? "Direct Live"
-                        : is_demo                  ? "Direct Demo"
-                                                   : "Waiting for CS2";
+    const bool fresh = (is_direct || connected) && (is_live || is_demo);
+    const char* feed = snapshot.degraded && fresh ? "degraded" : (fresh && is_live) ? "live"
+                       : (fresh && is_demo)       ? "demo"
+                                                  : "offline";
+    const char* label = is_direct ? (snapshot.degraded && fresh ? "Degraded (Direct)"
+                                     : is_live                  ? "Direct Live"
+                                     : is_demo                  ? "Direct Demo"
+                                                                : "Waiting for CS2")
+                                  : (snapshot.degraded && fresh ? "Degraded"
+                                     : (fresh && is_live)       ? "Live"
+                                     : (fresh && is_demo)       ? "Demo"
+                                     : !connected               ? (attempted ? "Reconnecting" : "Connecting")
+                                                                : "Waiting for CS2");
 
     const player_snapshot* local = find_local_player(snapshot);
     const std::string_view box_note =
@@ -641,14 +710,20 @@ inline std::string build_direct_menu_state_json(const radar_snapshot& snapshot, 
     append_json_escaped(out, label);
     out += ",\"source\":";
     append_json_escaped(out, is_live ? "live" : is_demo ? "demo" : "waiting");
-    out += ",\"dataSource\":\"memory\"";
+    out += is_direct ? ",\"dataSource\":\"memory\"" : ",\"dataSource\":\"web\"";
     out += ",\"diagnostic\":";
     append_json_escaped(out, snapshot.diagnostic.empty() ? status_note : std::string_view{snapshot.diagnostic});
     out += ",\"boxNote\":";
     append_json_escaped(out, box_note);
     out += ",\"map\":";
     append_json_escaped(out, snapshot.map);
-    out += ",\"mapReport\":null,\"mapKeys\":[],\"fpsHz\":";
+    out += ",\"mapReport\":";
+    if (!map_report.empty()) {
+        append_json_escaped(out, map_report);
+    } else {
+        out += "null";
+    }
+    out += ",\"mapKeys\":[],\"fpsHz\":";
     out += std::to_string(capture_hz);
     out += ",\"localTeam\":";
     if (snapshot.local_team == 2 || snapshot.local_team == 3) {
@@ -720,6 +795,12 @@ inline std::string build_direct_menu_state_json(const radar_snapshot& snapshot, 
     }
     out += "]}";
     return out;
+}
+
+inline std::string build_direct_menu_state_json(const radar_snapshot& snapshot, const overlay_render_config& cfg,
+                                                std::optional<std::uint32_t> selected_id, unsigned int capture_hz,
+                                                std::string_view status_note, double width) {
+    return build_menu_state_json(snapshot, cfg, selected_id, capture_hz, status_note, width, true);
 }
 
 }  // namespace sladar::overlay

@@ -2,12 +2,12 @@
 
 A lightweight C++20 **Wayland & X11** transparent click-through overlay with a standalone **Dear ImGui-style settings menu**. You can switch live between two data sources right from the ImGui menu:
 
-- **Web (Sladar Server):** consumes the loopback HTTP/SSE stream (`http://127.0.0.1:8380/api/stream`) — works with `--demo`, LAN/Tailscale sharing, and GSI map detection.
-- **Direct Memory (CS2):** uses Sladar's existing read-only memory/schema/collector implementation from `../src/` (`process_vm_readv` + `/proc/<pid>/maps` + schema resolver, zero changes to `/src/`) and renders enemy boxes natively via Cairo for minimal camera-movement latency. Enemy box mode works standalone without running the Sladar web server.
+- **Web (Sladar Server):** streams snapshots directly over a lightweight native C++ loopback HTTP/SSE client into native GTK3/Cairo Enemy Boxes (zero WebKit paint lag!) while feeding the compact corner 2D minimap — works with `--demo`, LAN/Tailscale sharing, and GSI auto map detection.
+- **Direct Memory (CS2):** uses Sladar's existing read-only memory/schema/collector implementation from `../src/` (`process_vm_readv` + `/proc/<pid>/maps` + schema resolver, zero changes to `/src/`) and renders enemy boxes natively via Cairo at full poll rate (`4 ms` / 250 Hz) even alongside the compact 2D minimap. Enemy box mode works standalone without running the Sladar web server when **2D Radar** is turned off.
 
 When launched, `sladar-overlay` opens two windows:
 
-1. **Full-monitor click-through overlay:** matches your Wayland or X11 monitor resolution, renders with per-pixel 32-bit ARGB transparency, stays **100% click-through** at all times, and draws only the transparent canvas (enemy boxes or 2D radar).
+1. **Full-monitor click-through overlay:** matches your Wayland or X11 monitor resolution, renders with per-pixel 32-bit ARGB transparency, stays **100% click-through** at all times, and draws the transparent canvas (corner 2D minimap radar and/or Enemy boxes, both enabled by default and independently toggleable).
 2. **ImGui Menu window (`Sladar Overlay — ImGui Menu`):** opens immediately on launch (no global hotkey required) and provides every Sladar browser feature plus overlay-specific box customization.
 
 All settings configured in the ImGui menu are saved strictly for the overlay at `$XDG_CONFIG_HOME/sladar-overlay/settings.json` (fallback `~/.config/sladar-overlay/settings.json`, mode `0600`) and **never modify your browser menu's `localStorage` settings**.
@@ -18,15 +18,15 @@ All settings configured in the ImGui menu are saved strictly for the overlay at 
   - Switch live between **Web (Sladar Server)** and **Direct Memory (CS2)**.
   - **Direct poll rate** slider (`2`–`50 ms`, default `4 ms` ≈ `250 Hz`) with live capture Hz indicator in the titlebar.
   - Direct Memory uses the exact same read-only `process_vm_readv` + `schema_resolver` collector from `../src/` (never substitutes demo data on failure; fails closed with a diagnostic if CS2 is missing or bindings do not match).
-  - In **Direct Memory + Enemy boxes** mode, boxes render natively via Cairo directly on the transparent GTK3 overlay surface (bypassing HTTP, SSE, JSON, and WebKit compositing) with raw, unlagged local camera yaw/pitch.
-  - In **Direct Memory + 2D Radar** mode, direct-memory snapshots (including grenades, smokes, equipment, and C4 via `sladar::live_source`) feed the calibrated 2D map view.
+  - In **Direct Memory + Enemy boxes** mode (with **2D Radar** unchecked), boxes render natively via Cairo directly on the transparent GTK3 overlay surface (bypassing HTTP, SSE, JSON, and WebKit compositing) with raw, unlagged local camera yaw/pitch.
+  - When **2D Radar** is enabled in Direct Memory mode, direct-memory snapshots (including grenades, smokes, equipment, and C4 via `sladar::live_source`) feed the calibrated 2D map view alongside any enabled boxes.
 - **Boxes tab:**
-  - Enable **Enemy boxes** (disables 2D map), **Camera FOV** (`60°`–`120°`), **Box thickness**, **Center crosshair**.
+  - Enable **Enemy boxes** (independent of the 2D radar), **Camera FOV** (`60°`–`120°`), **Box thickness**, **Center crosshair**.
   - **Box Colour (RGBA):** interactive 2D Saturation/Value color square, Hue bar, Alpha bar, preset swatches, **R / G / B / A (`0`–`255`) numeric input boxes**, and RGB/Hex (`rgb(...)`, `rgba(...)`, `#RRGGBB`, `#RRGGBBAA`) text input.
   - **Nametag (top of box) & Name Colour (RGBA):** toggle nametag, distance (`m`), and weapon line, plus a full interactive RGBA color picker with **R / G / B / A (`0`–`255`)** and RGB/Hex input boxes.
   - **Healthbar:** independent **Show healthbar** toggle with either a smooth **Green (100%) → Yellow (50%) → Red (1%)** dynamic health gradient or a **Copy box colour for healthbar** toggle.
-- **Layers tab:** all 11 browser layer toggles (Enemies, Teammates, View cones, Names, Health, Armor, Weapons, Spotted, Grenades, Dropped equipment, C4).
-- **Camera & Display tab:** Map selection (`Auto` + `/api/maps`), Zoom (`1.0×`–`4.0×` + Fit), Rotate with local player, Center on local player, Maximum range (`Unlimited` / `10–500 m`), Roster density, High contrast, Reduce motion, Continuous high-refresh rendering (with live Hz readout), Transparent overlay background, and Reset overlay settings.
+- **Layers tab:** all 11 browser layer toggles (Enemies, Teammates, View cones, Names, Health, Armor, Weapons, Spotted, Grenades, Dropped equipment, C4). By default only **Enemies**, **Health**, and **C4** are enabled (teammates and other layers start disabled).
+- **Camera & Display tab:** **2D Radar Overlay** controls (independent **Show 2D radar** toggle, **Corner minimap** vs **Full screen** layout, minimap corner, size `160–560 px`, and background opacity), Map selection (`Auto` + `/api/maps`), Zoom (`1.0×`–`4.0×`, default `1.6×` + Fit), Rotate with local player (on by default), Center on local player (on by default), Maximum range (`Unlimited` / `10–500 m`), Roster density, High contrast, Reduce motion, Continuous high-refresh rendering (with live Hz readout), Transparent overlay background, and Reset overlay settings.
 - **Marker Colors tab:** Competitive teammate colors toggle + all 6 radar marker colors with swatch, R/G/B (`0`–`255`), and Hex inputs.
 - **Players tab:** Search, team filter, sort, live roster, and full player inspector (selecting a player highlights them on the live overlay).
 - **Hosting tab:** Local network sharing (`/api/lan`) and Tailscale Funnel (`/api/funnel`).
@@ -123,9 +123,11 @@ You can hide the ImGui menu with its **Hide** button (leaving the click-through 
 ## Low-resource tuning
 
 - Shares a single `EventSource('/api/stream')` connection across both the click-through overlay and the ImGui menu (leaving Sladar's remaining SSE slots free).
-- Uses `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`, single shared secondary web process, disabled back/forward page cache, and disabled unused browser subsystems (WebGL, WebAudio, MediaStream/WebRTC, HTML5 SQL databases, DNS prefetching, smooth scrolling, developer extras).
-- In **Direct Memory + Enemy boxes** mode, `overlay_window` runs as a pure GTK3 + Cairo window without creating or keeping a hidden WebView loaded, and skips redundant full-screen redraws when boxes have not visually changed.
-- Defaults `WEBKIT_DISABLE_DMABUF_RENDERER=1`, `WEBKIT_DISABLE_COMPOSITING_MODE=1`, and `__NV_DISABLE_EXPLICIT_SYNC=1` (unless explicitly overridden in the environment) to avoid known Linux NVIDIA/Mesa WebKit2GTK DMA-BUF/compositor freezes after extended uptime.
+- Uses `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`, proactive non-killing WebKit memory pressure trimming (384 MB soft target when `--memory-limit-mb 0`), disabled back/forward page cache, and disabled unused browser subsystems (WebGL, WebAudio, MediaStream/WebRTC, HTML5 SQL databases, DNS prefetching, smooth scrolling, developer extras).
+- Uses `webkit_web_view_call_async_javascript_function` with constant JS bodies and `GVariant` arguments (falling back to `evaluate_javascript` on older WebKit), and suppresses non-status menu IPC whenever the ImGui menu is hidden or unfocused behind CS2.
+- In both **Web (`http://`)** and **Direct Memory** modes, **Enemy boxes** render 100% natively on a GTK3 `GtkDrawingArea` via Cairo with dirty-rectangle redraws (`gtk_widget_queue_draw_area`) — completely bypassing WebKit2GTK software compositing so camera movement has zero paint backlog.
+- In corner minimap mode, the overlay `WebKitWebView` is placed inside a `GtkOverlay` and allocated strictly to the `minimapSize × minimapSize` corner rectangle (e.g. `280×280`, ~26× smaller than `1920×1080`) so WebKit never repaints the full screen. When **2D Radar** is unchecked, the overlay `WebKitWebView` is destroyed completely.
+- Defaults `WEBKIT_DISABLE_DMABUF_RENDERER=1`, `WEBKIT_DISABLE_COMPOSITING_MODE=1`, and `__NV_DISABLE_EXPLICIT_SYNC=1` (`overwrite = 0`) so GTK3 transparent `WebKitWebView` alpha compositing works cleanly on Wayland (`gtk-layer-shell`) and X11 without opaque grey surfaces or driver swapchain freezes (callers can still override any variable in their environment).
 
 ## Limitations
 

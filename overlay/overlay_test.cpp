@@ -1,18 +1,23 @@
 #include "cairo_box_renderer.h"
 #include "control_ipc.h"
 #include "direct_source.h"
+#include "json.h"
 #include "options.h"
 #include "overlay_web.h"
 #include "render_config.h"
 #include "settings_store.h"
+#include "web_source.h"
 
+#include <arpa/inet.h>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
+#include <netinet/in.h>
 #include <string>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
@@ -276,12 +281,37 @@ void test_escaping() {
 void test_render_config_and_overrides() {
     using namespace sladar::overlay;
     const overlay_render_config def = parse_overlay_render_config(default_overlay_config_json);
-    check(def.source_mode == data_source_mode::web && def.poll_ms == 4 && def.boxes && def.enemies &&
-              def.box_fov == 90 && def.max_range == 0 && def.transparent_background &&
+    check(def.source_mode == data_source_mode::web && def.poll_ms == 4 && def.show_radar && def.boxes &&
+              def.enemies && def.box_fov == 90 && def.max_range == 0 && def.transparent_background &&
               def.box_color == rgba_color{239, 115, 121, 255} &&
               def.name_color == rgba_color{231, 240, 242, 255} && def.show_name && def.show_distance &&
               !def.show_weapon && def.show_healthbar && !def.healthbar_copy_box && def.show_crosshair,
           "parse_overlay_render_config matches default_overlay_config_json");
+
+    const std::string_view def_json{default_overlay_config_json};
+    check(def_json.find("\"version\":2") != std::string_view::npos &&
+              def_json.find("\"showRadar\":true") != std::string_view::npos &&
+              def_json.find("\"layout\":\"minimap\"") != std::string_view::npos &&
+              def_json.find("\"rotate\":true") != std::string_view::npos &&
+              def_json.find("\"follow\":true") != std::string_view::npos &&
+              def_json.find("\"enemies\":true") != std::string_view::npos &&
+              def_json.find("\"health\":true") != std::string_view::npos &&
+              def_json.find("\"bomb\":true") != std::string_view::npos &&
+              def_json.find("\"teammates\":false") != std::string_view::npos &&
+              def_json.find("\"cones\":false") != std::string_view::npos &&
+              def_json.find("\"names\":false") != std::string_view::npos &&
+              def_json.find("\"armor\":false") != std::string_view::npos &&
+              def_json.find("\"weapons\":false") != std::string_view::npos &&
+              def_json.find("\"grenades\":false") != std::string_view::npos &&
+              def_json.find("\"equipment\":false") != std::string_view::npos &&
+              def_json.find("\"spotted\":false") != std::string_view::npos,
+          "default_overlay_config_json enables rotating/following minimap with enemies, health, and C4 only");
+
+    const overlay_render_config radar_off = parse_overlay_render_config(
+        R"({"version":2,"radar":{"showRadar":false,"layout":"fullscreen","minimapPosition":"bottom-right","minimapSize":360,"boxes":true}})");
+    check(!radar_off.show_radar && radar_off.radar_layout == "fullscreen" &&
+              radar_off.minimap_position == "bottom-right" && radar_off.minimap_size == 360 && radar_off.boxes,
+          "parse_overlay_render_config parses radar.showRadar and minimap layout/position/size");
 
     const std::string overridden =
         apply_cli_source_overrides(default_overlay_config_json, data_source_mode::memory, 8U);
@@ -382,6 +412,43 @@ void test_box_projection_and_health_gradient() {
     cfg.max_range = 5;  // 300 units * 0.0254 = 7.62 m > 5 m
     check(compute_enemy_boxes(snap, cfg, 1920.0, 1080.0).empty(), "max_range filters out distant enemies");
 
+    // Verify dirty-rect computation bounds moving boxes without invalidating the entire monitor.
+    cfg.max_range = 0;
+    const auto boxes_a = compute_enemy_boxes(snap, cfg, 1920.0, 1080.0);
+    snap.players[1].position.y = 40.0F;
+    const auto boxes_b = compute_enemy_boxes(snap, cfg, 1920.0, 1080.0);
+    const dirty_rect empty_dirty = compute_boxes_dirty_rect(nullptr, 0, nullptr, 0, 1920.0, 1080.0);
+    const dirty_rect moved_dirty =
+        compute_boxes_dirty_rect(boxes_a.data(), boxes_a.size(), boxes_b.data(), boxes_b.size(), 1920.0, 1080.0);
+    check(empty_dirty.empty(), "compute_boxes_dirty_rect returns empty when no boxes exist");
+    check(!moved_dirty.empty() && moved_dirty.x >= 0 && moved_dirty.y >= 0 &&
+              moved_dirty.x + moved_dirty.width <= 1920 && moved_dirty.y + moved_dirty.height <= 1080 &&
+              moved_dirty.width < 1920 && moved_dirty.height < 1080,
+          "compute_boxes_dirty_rect produces tight clamped damage rect smaller than full screen");
+
+    // Verify injected overlay web script guards about:blank, supports independent 2D minimap/hidden radar,
+    // migrates legacy v1 settings, keeps transparent body class, coalesces minimap forwarding,
+    // uses raw zero-lag local camera angles, and clears only dirty box bounds.
+    const std::string init_js = build_overlay_init_script(default_overlay_config_json);
+    const std::string menu_html = build_imgui_menu_html(default_overlay_config_json, default_url);
+    const std::string_view css{overlay_view_stylesheet};
+    check(init_js.find("location.protocol !== 'http:'") != std::string::npos &&
+              init_js.find("boxCamera(state.local, state.width)") != std::string::npos &&
+              init_js.find("function queueRadarForward(") != std::string::npos &&
+              init_js.find("function expandDirty(") != std::string::npos &&
+              init_js.find("msg.type === 'menu-active'") != std::string::npos &&
+              init_js.find("isLegacyV1") != std::string::npos &&
+              init_js.find("applyRootClasses()") != std::string::npos &&
+              menu_html.find("opt-show-radar") != std::string::npos &&
+              menu_html.find("quick-radar") != std::string::npos &&
+              menu_html.find("opt-minimap-pos") != std::string::npos &&
+              menu_html.find("isLegacyV1") != std::string::npos &&
+              css.find("display: none !important;") != std::string_view::npos &&
+              css.find("sladar-overlay-transparent") != std::string_view::npos &&
+              css.find("sladar-overlay-radar-minimap") != std::string_view::npos &&
+              css.find("sladar-overlay-radar-hidden") != std::string_view::npos,
+          "overlay web script and menu support zero-lag camera boxes, dirty-rect clear, coalesced minimap, and v1->v2 migration");
+
     const std::string menu_json =
         build_direct_menu_state_json(snap, cfg, std::uint32_t{2}, 240U, "Attached read-only", 1920.0);
     check(menu_json.find("\"dataSource\":\"memory\"") != std::string::npos &&
@@ -401,6 +468,145 @@ void test_box_projection_and_health_gradient() {
     const std::size_t tn = sanitize_utf8_to_buf(emoji, tiny, sizeof(tiny));
     check(tn == 2 && std::string_view{tiny} == "AB",
           "sanitize_utf8_to_buf never splits multi-byte UTF-8 across buffer capacity");
+
+    // Verify native_boxes init script disables JS box canvas and applies compact minimap widget CSS.
+    const std::string native_init_js = build_overlay_init_script(default_overlay_config_json, true);
+    check(native_init_js.find("const NATIVE_BOXES = true;") != std::string::npos &&
+              css.find("sladar-overlay-minimap-widget") != std::string_view::npos,
+          "native_boxes mode disables JS box canvas and fits minimap edge-to-edge in compact WebView");
+}
+
+void test_web_sse_source_and_json_parser() {
+    using namespace sladar;
+    using namespace sladar::overlay;
+
+    http_endpoint ep;
+    check(parse_http_endpoint("http://127.0.0.1:8380/", ep) && ep.host == "127.0.0.1" && ep.port == 8380 &&
+              ep.base_path == "/",
+          "parse_http_endpoint parses loopback HTTP URL");
+    check(parse_http_endpoint("http://localhost:9001/sub?x=1", ep) && ep.host == "localhost" && ep.port == 9001 &&
+              ep.base_path == "/sub/",
+          "parse_http_endpoint strips query and normalizes trailing slash");
+    check(!parse_http_endpoint("https://radar.example.ts.net/", ep),
+          "parse_http_endpoint rejects HTTPS URLs so WebKit fallback handles TLS");
+
+    // Verify parse_radar_snapshot_json round-trips production snapshot_json() faithfully.
+    radar_snapshot expected;
+    expected.sequence = 42;
+    expected.source = source_mode::live;
+    expected.degraded = false;
+    expected.map = "de_mirage";
+    expected.local_team = 3;
+    expected.diagnostic = "";
+
+    player_snapshot p1;
+    p1.id = 1;
+    p1.name = "LocalHero";
+    p1.team = 3;
+    p1.alive = true;
+    p1.local = true;
+    p1.health = 100;
+    p1.armor = 100;
+    p1.weapon = "M4A4";
+    p1.spotted = false;
+    p1.competitive_color = 2;
+    p1.position = vec3{12.5F, -45.25F, 64.0F};
+    p1.yaw = 135.5F;
+    p1.pitch = -3.25F;
+    expected.players.push_back(p1);
+
+    player_snapshot p2;
+    p2.id = 7;
+    p2.name = "Enemy\"One";
+    p2.team = 2;
+    p2.alive = true;
+    p2.local = false;
+    p2.health = 62;
+    p2.armor = 50;
+    p2.weapon = "AK-47";
+    p2.spotted = true;
+    p2.position = vec3{320.0F, 88.0F, 64.0F};
+    p2.yaw = -45.0F;
+    p2.pitch = 1.0F;
+    expected.players.push_back(p2);
+
+    const std::string encoded = snapshot_json(expected);
+    radar_snapshot decoded;
+    check(parse_radar_snapshot_json(encoded, decoded) && decoded.sequence == 42 &&
+              decoded.source == source_mode::live && decoded.map == "de_mirage" && decoded.local_team == 3 &&
+              decoded.players.size() == 2 && decoded.players[0].local && decoded.players[0].name == "LocalHero" &&
+              decoded.players[0].yaw.has_value() && std::abs(*decoded.players[0].yaw - 135.5F) < 0.01F &&
+              decoded.players[0].pitch.has_value() && std::abs(*decoded.players[0].pitch + 3.25F) < 0.01F &&
+              decoded.players[1].id == 7 && decoded.players[1].name == "Enemy\"One" && decoded.players[1].health == 62 &&
+              decoded.players[1].spotted == true && decoded.players[1].weapon == "AK-47",
+          "parse_radar_snapshot_json round-trips snapshot_json() with exact camera angles and player state");
+
+    // Verify web_sse_runner streams from a real loopback SSE server and coalesces bursts to the newest snapshot.
+    int listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    check(listen_fd >= 0, "create loopback test socket for web_sse_runner");
+    if (listen_fd < 0) {
+        return;
+    }
+    int reuse = 1;
+    (void)::setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = 0;
+    check(::bind(listen_fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0 && ::listen(listen_fd, 4) == 0,
+          "bind and listen on ephemeral loopback port");
+    socklen_t alen = sizeof(addr);
+    (void)::getsockname(listen_fd, reinterpret_cast<sockaddr*>(&addr), &alen);
+    const std::uint16_t port = ntohs(addr.sin_port);
+
+    radar_snapshot snap2 = expected;
+    snap2.sequence = 99;
+    snap2.players[0].yaw = -90.0F;
+    const std::string burst =
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n\r\n"
+        "event: map-source\ndata: map de_mirage\n\n"
+        "event: radar\ndata: " + encoded + "\n\n"
+        "event: radar\ndata: " + snapshot_json(snap2) + "\n\n";
+
+    std::atomic<bool> stop_srv{false};
+    std::thread srv([&] {
+        pollfd pfd{.fd = listen_fd, .events = POLLIN, .revents = 0};
+        if (::poll(&pfd, 1, 2000) > 0) {
+            int client = ::accept(listen_fd, nullptr, nullptr);
+            if (client >= 0) {
+                char req_buf[1024];
+                (void)::recv(client, req_buf, sizeof(req_buf), 0);
+                (void)::send(client, burst.data(), burst.size(), MSG_NOSIGNAL);
+                for (int i = 0; i < 40 && !stop_srv.load(); ++i) {
+                    usleep(10000);
+                }
+                ::close(client);
+            }
+        }
+        ::close(listen_fd);
+    });
+
+    web_sse_runner runner;
+    check(runner.start("http://127.0.0.1:" + std::to_string(port) + "/"), "web_sse_runner starts on loopback HTTP URL");
+    radar_snapshot got;
+    std::string status;
+    std::string map_report;
+    unsigned int hz = 0;
+    bool connected = false;
+    bool attempted = false;
+    for (int i = 0; i < 100; ++i) {
+        runner.latest(got, status, hz, connected, attempted, map_report);
+        if (got.sequence == 99) {
+            break;
+        }
+        usleep(10000);
+    }
+    stop_srv.store(true);
+    runner.stop();
+    srv.join();
+    check(!runner.is_running() && connected && got.sequence == 99 && map_report == "map de_mirage" &&
+              got.players.size() == 2 && got.players[0].yaw.has_value() && std::abs(*got.players[0].yaw + 90.0F) < 0.01F,
+          "web_sse_runner receives latest coalesced snapshot and map-source report cleanly");
 }
 
 // Synthetic in-memory process fixture (unrelated offsets) verifying that capture_players_fast
@@ -679,6 +885,7 @@ int main() {
     test_escaping();
     test_render_config_and_overrides();
     test_box_projection_and_health_gradient();
+    test_web_sse_source_and_json_parser();
     test_direct_fast_capture_parity_with_live_source();
     if (failures != 0) {
         std::fprintf(stderr, "%d overlay test(s) failed\n", failures);

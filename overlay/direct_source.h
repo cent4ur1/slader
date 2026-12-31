@@ -592,10 +592,14 @@ private:
     void run_loop() {
         constexpr auto retry_interval = std::chrono::seconds{2};
         constexpr auto identity_check_interval = std::chrono::milliseconds{250};
+        constexpr auto items_refresh_interval = std::chrono::milliseconds{100};
+
         std::optional<attached_session> session;
         std::string diagnostic;
         std::uint64_t sequence = 1;
         std::vector<std::uint8_t> chunk0_scratch;
+        std::vector<world_item_snapshot> cached_items;
+        bool prev_fast_players = true;
 
         unsigned int capture_frames = 0;
         unsigned int current_hz = 0;
@@ -603,6 +607,7 @@ private:
         auto hz_since = std::chrono::steady_clock::now();
         auto last_heartbeat = hz_since;
         auto next_identity_check = std::chrono::steady_clock::time_point::min();
+        auto next_items_refresh = std::chrono::steady_clock::time_point::min();
 
         while (!stop_requested_.load()) {
             const auto started = std::chrono::steady_clock::now();
@@ -627,6 +632,8 @@ private:
                     missed_identity_checks = 0;
                 } else if (++missed_identity_checks >= 2) {
                     session.reset();
+                    cached_items.clear();
+                    next_items_refresh = std::chrono::steady_clock::time_point::min();
                     missed_identity_checks = 0;
                     current_hz = 0;
                     capture_frames = 0;
@@ -653,12 +660,30 @@ private:
             }
 
             const bool fast_players = players_only_.load();
-            radar_snapshot next =
-                fast_players ? capture_players_fast(*session->memory, session->bindings, sequence++, &chunk0_scratch)
-                             : session->full_source->capture(sequence++);
+            if (prev_fast_players && !fast_players) {
+                next_items_refresh = std::chrono::steady_clock::time_point::min();
+            }
+            prev_fast_players = fast_players;
+
+            radar_snapshot next;
+            if (fast_players) {
+                cached_items.clear();
+                next = capture_players_fast(*session->memory, session->bindings, sequence++, &chunk0_scratch);
+            } else if (started >= next_items_refresh) {
+                next = session->full_source->capture(sequence++);
+                cached_items = next.items;
+                next_items_refresh = started + items_refresh_interval;
+            } else {
+                // Keep player positions and local camera angles updating at full poll_ms cadence
+                // even when 2D Radar is enabled, reusing recently scanned world items (C4/grenades).
+                next = capture_players_fast(*session->memory, session->bindings, sequence++, &chunk0_scratch);
+                next.items = cached_items;
+            }
 
             if (next.source == source_mode::waiting) {
                 // Capture read failed — force immediate process-identity check on next tick.
+                cached_items.clear();
+                next_items_refresh = std::chrono::steady_clock::time_point::min();
                 next_identity_check = std::chrono::steady_clock::time_point::min();
             }
 

@@ -153,6 +153,13 @@ struct runtime_libs {
     unsigned int (*g_unix_signal_add)(int, GSourceFunc, void*){nullptr};
     unsigned int (*g_unix_fd_add)(int, int, GUnixFDSourceFunc, void*){nullptr};
     void (*g_error_free)(GError*){nullptr};
+    void* (*g_variant_new_string)(const char*){nullptr};
+    void* (*g_variant_new_variant)(void*){nullptr};
+    void* (*g_variant_new_dict_entry)(void*, void*){nullptr};
+    void* (*g_variant_new_array)(const void*, void* const*, std::size_t){nullptr};
+    void* (*g_variant_ref_sink)(void*){nullptr};
+    void (*g_variant_unref)(void*){nullptr};
+    int (*g_utf8_validate)(const char*, std::ptrdiff_t, const char**){nullptr};
 
     // GObject (libgobject-2.0.so.0)
     unsigned long (*g_signal_connect_data)(void*, const char*, GCallback, void*, void (*)(void*, void*), int){nullptr};
@@ -213,6 +220,10 @@ struct runtime_libs {
     int (*gtk_init_check)(int*, char***){nullptr};
     void (*gtk_container_add)(void*, void*){nullptr};
     void* (*gtk_window_new)(int){nullptr};
+    void* (*gtk_overlay_new)(){nullptr};
+    void (*gtk_overlay_add_overlay)(void*, void*){nullptr};
+    void (*gtk_overlay_set_overlay_pass_through)(void*, void*, int){nullptr};
+    void* (*gtk_drawing_area_new)(){nullptr};
     void (*gtk_window_set_title)(void*, const char*){nullptr};
     void (*gtk_window_set_decorated)(void*, int){nullptr};
     void (*gtk_window_set_resizable)(void*, int){nullptr};
@@ -244,6 +255,8 @@ struct runtime_libs {
     void (*gtk_widget_set_size_request)(void*, int, int){nullptr};
     void (*gtk_widget_add_events)(void*, int){nullptr};
     void (*gtk_widget_queue_draw)(void*){nullptr};
+    void (*gtk_widget_queue_draw_area)(void*, int, int, int, int){nullptr};
+    void (*gtk_widget_queue_resize)(void*){nullptr};
     unsigned int (*gtk_widget_add_tick_callback)(void*, GtkTickCallback, void*, void (*)(void*)){nullptr};
     void (*gtk_widget_remove_tick_callback)(void*, unsigned int){nullptr};
     void (*gtk_widget_input_shape_combine_region)(void*, const void*){nullptr};
@@ -266,6 +279,9 @@ struct runtime_libs {
     void (*webkit_web_view_evaluate_javascript)(void*, const char*, std::ptrdiff_t, const char*, const char*, void*,
                                                 GAsyncReadyCallback, void*){nullptr};
     void* (*webkit_web_view_evaluate_javascript_finish)(void*, void*, GError**){nullptr};
+    void (*webkit_web_view_call_async_javascript_function)(void*, const char*, std::ptrdiff_t, void*, const char*,
+                                                           const char*, void*, GAsyncReadyCallback, void*){nullptr};
+    void* (*webkit_web_view_call_async_javascript_function_finish)(void*, void*, GError**){nullptr};
     void (*webkit_user_content_manager_add_script)(void*, void*){nullptr};
     void* (*webkit_user_script_new)(const char*, int, int, const char* const*, const char* const*){nullptr};
     void (*webkit_user_script_unref)(void*){nullptr};
@@ -278,9 +294,13 @@ struct runtime_libs {
     void (*webkit_web_context_set_cache_model)(void*, int){nullptr};
     void (*webkit_web_context_set_process_model)(void*, int){nullptr};
     void* (*webkit_web_context_get_website_data_manager)(void*){nullptr};
-    void (*webkit_website_data_manager_set_memory_pressure_settings)(void*, void*){nullptr};
+    void (*webkit_website_data_manager_set_memory_pressure_settings)(void*){nullptr};
     void* (*webkit_memory_pressure_settings_new)(){nullptr};
     void (*webkit_memory_pressure_settings_set_memory_limit)(void*, unsigned int){nullptr};
+    void (*webkit_memory_pressure_settings_set_conservative_threshold)(void*, double){nullptr};
+    void (*webkit_memory_pressure_settings_set_strict_threshold)(void*, double){nullptr};
+    void (*webkit_memory_pressure_settings_set_kill_threshold)(void*, double){nullptr};
+    void (*webkit_memory_pressure_settings_set_poll_interval)(void*, double){nullptr};
     void (*webkit_memory_pressure_settings_free)(void*){nullptr};
     void* (*webkit_web_view_get_settings)(void*){nullptr};
     void (*webkit_settings_set_enable_html5_local_storage)(void*, int){nullptr};
@@ -425,6 +445,13 @@ struct runtime_libs {
         ok = ok && require_sym(glib_handle, "g_unix_signal_add", g_unix_signal_add, error);
         ok = ok && require_sym(glib_handle, "g_unix_fd_add", g_unix_fd_add, error);
         ok = ok && require_sym(glib_handle, "g_error_free", g_error_free, error);
+        load_sym(glib_handle, "g_variant_new_string", g_variant_new_string);
+        load_sym(glib_handle, "g_variant_new_variant", g_variant_new_variant);
+        load_sym(glib_handle, "g_variant_new_dict_entry", g_variant_new_dict_entry);
+        load_sym(glib_handle, "g_variant_new_array", g_variant_new_array);
+        load_sym(glib_handle, "g_variant_ref_sink", g_variant_ref_sink);
+        load_sym(glib_handle, "g_variant_unref", g_variant_unref);
+        load_sym(glib_handle, "g_utf8_validate", g_utf8_validate);
 
         ok = ok && require_sym(gobject_handle, "g_signal_connect_data", g_signal_connect_data, error);
         ok = ok && require_sym(gobject_handle, "g_type_check_instance_is_a", g_type_check_instance_is_a, error);
@@ -482,6 +509,10 @@ struct runtime_libs {
         ok = ok && require_sym(gtk_handle, "gtk_init_check", gtk_init_check, error);
         ok = ok && require_sym(gtk_handle, "gtk_container_add", gtk_container_add, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_new", gtk_window_new, error);
+        ok = ok && require_sym(gtk_handle, "gtk_overlay_new", gtk_overlay_new, error);
+        ok = ok && require_sym(gtk_handle, "gtk_overlay_add_overlay", gtk_overlay_add_overlay, error);
+        load_sym(gtk_handle, "gtk_overlay_set_overlay_pass_through", gtk_overlay_set_overlay_pass_through);
+        ok = ok && require_sym(gtk_handle, "gtk_drawing_area_new", gtk_drawing_area_new, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_set_title", gtk_window_set_title, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_set_decorated", gtk_window_set_decorated, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_set_resizable", gtk_window_set_resizable, error);
@@ -513,6 +544,8 @@ struct runtime_libs {
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_size_request", gtk_widget_set_size_request, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_add_events", gtk_widget_add_events, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_queue_draw", gtk_widget_queue_draw, error);
+        load_sym(gtk_handle, "gtk_widget_queue_draw_area", gtk_widget_queue_draw_area);
+        load_sym(gtk_handle, "gtk_widget_queue_resize", gtk_widget_queue_resize);
         load_sym(gtk_handle, "gtk_widget_add_tick_callback", gtk_widget_add_tick_callback);
         load_sym(gtk_handle, "gtk_widget_remove_tick_callback", gtk_widget_remove_tick_callback);
         ok = ok && require_sym(gtk_handle, "gtk_widget_input_shape_combine_region",
@@ -539,6 +572,10 @@ struct runtime_libs {
         load_sym(webkit_handle, "webkit_web_view_evaluate_javascript", webkit_web_view_evaluate_javascript);
         load_sym(webkit_handle, "webkit_web_view_evaluate_javascript_finish",
                  webkit_web_view_evaluate_javascript_finish);
+        load_sym(webkit_handle, "webkit_web_view_call_async_javascript_function",
+                 webkit_web_view_call_async_javascript_function);
+        load_sym(webkit_handle, "webkit_web_view_call_async_javascript_function_finish",
+                 webkit_web_view_call_async_javascript_function_finish);
         ok = ok && require_sym(webkit_handle, "webkit_user_content_manager_add_script",
                                webkit_user_content_manager_add_script, error);
         ok = ok && require_sym(webkit_handle, "webkit_user_script_new", webkit_user_script_new, error);
@@ -564,6 +601,14 @@ struct runtime_libs {
         load_sym(webkit_handle, "webkit_memory_pressure_settings_new", webkit_memory_pressure_settings_new);
         load_sym(webkit_handle, "webkit_memory_pressure_settings_set_memory_limit",
                  webkit_memory_pressure_settings_set_memory_limit);
+        load_sym(webkit_handle, "webkit_memory_pressure_settings_set_conservative_threshold",
+                 webkit_memory_pressure_settings_set_conservative_threshold);
+        load_sym(webkit_handle, "webkit_memory_pressure_settings_set_strict_threshold",
+                 webkit_memory_pressure_settings_set_strict_threshold);
+        load_sym(webkit_handle, "webkit_memory_pressure_settings_set_kill_threshold",
+                 webkit_memory_pressure_settings_set_kill_threshold);
+        load_sym(webkit_handle, "webkit_memory_pressure_settings_set_poll_interval",
+                 webkit_memory_pressure_settings_set_poll_interval);
         load_sym(webkit_handle, "webkit_memory_pressure_settings_free", webkit_memory_pressure_settings_free);
         load_sym(webkit_handle, "webkit_web_view_get_settings", webkit_web_view_get_settings);
         load_sym(webkit_handle, "webkit_settings_set_enable_html5_local_storage",

@@ -27,6 +27,10 @@ struct overlay_render_config {
     data_source_mode source_mode{data_source_mode::web};
     unsigned int poll_ms{default_poll_ms};
 
+    bool show_radar{true};
+    std::string radar_layout{"minimap"};
+    std::string minimap_position{"top-left"};
+    int minimap_size{280};
     bool boxes{true};
     bool enemies{true};
     bool weapons{false};
@@ -295,6 +299,28 @@ inline overlay_render_config parse_overlay_render_config(std::string_view json) 
     }
 
     if (const auto radar_obj = detail::find_object_member(json, "radar")) {
+        if (const auto v = detail::find_object_member(*radar_obj, "showRadar")) {
+            if (const auto b = detail::parse_json_bool(*v)) cfg.show_radar = *b;
+        }
+        if (const auto v = detail::find_object_member(*radar_obj, "layout")) {
+            if (const auto s = detail::parse_json_string_slice(*v)) {
+                if (*s == "minimap" || *s == "fullscreen") {
+                    cfg.radar_layout = *s;
+                }
+            }
+        }
+        if (const auto v = detail::find_object_member(*radar_obj, "minimapPosition")) {
+            if (const auto s = detail::parse_json_string_slice(*v)) {
+                if (*s == "top-left" || *s == "top-right" || *s == "bottom-left" || *s == "bottom-right") {
+                    cfg.minimap_position = *s;
+                }
+            }
+        }
+        if (const auto v = detail::find_object_member(*radar_obj, "minimapSize")) {
+            if (const auto n = detail::parse_json_number(*v)) {
+                cfg.minimap_size = static_cast<int>(std::clamp<long>(std::lround(*n), 160L, 560L));
+            }
+        }
         if (const auto v = detail::find_object_member(*radar_obj, "boxes")) {
             if (const auto b = detail::parse_json_bool(*v)) cfg.boxes = *b;
         }

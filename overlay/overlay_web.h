@@ -8,12 +8,14 @@
 namespace sladar::overlay {
 
 // Stylesheet injected into the full-monitor click-through overlay WebView.
-// Hides Sladar's browser chrome so only the transparent canvas (boxes or radar) renders.
+// Hides Sladar's browser chrome so only the transparent canvas (boxes and/or 2D radar) renders.
 inline constexpr const char* overlay_view_stylesheet = R"sladar_css(
-html {
+html,
+html.sladar-overlay-transparent body {
   background: transparent !important;
 }
 .topbar, #side-panel, #map-controls, #empty-state, #diagnostic {
+  display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
@@ -27,24 +29,87 @@ html {
   pointer-events: none;
   display: none;
 }
-html.sladar-overlay-box-mode #radar {
-  visibility: hidden !important;
-}
 html.sladar-overlay-box-mode #sladar-overlay-boxes {
   display: block;
+}
+html.sladar-overlay-radar-hidden .radar-shell,
+html.sladar-overlay-radar-hidden #radar {
+  display: none !important;
+  visibility: hidden !important;
+}
+html.sladar-overlay-radar-fullscreen .map-viewport {
+  z-index: 10 !important;
+}
+html.sladar-overlay-radar-minimap .radar-shell {
+  pointer-events: none !important;
+}
+html.sladar-overlay-radar-minimap .map-viewport {
+  position: fixed !important;
+  inset: auto !important;
+  width: var(--sladar-minimap-size, 280px) !important;
+  height: var(--sladar-minimap-size, 280px) !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background: var(--sladar-minimap-bg, rgba(16, 18, 22, 0.88)) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45) !important;
+  overflow: hidden !important;
+  z-index: 30 !important;
+  pointer-events: none !important;
+}
+html.sladar-overlay-radar-minimap.sladar-minimap-tl .map-viewport {
+  top: 18px !important;
+  left: 18px !important;
+}
+html.sladar-overlay-radar-minimap.sladar-minimap-tr .map-viewport {
+  top: 18px !important;
+  right: 18px !important;
+}
+html.sladar-overlay-radar-minimap.sladar-minimap-bl .map-viewport {
+  bottom: 18px !important;
+  left: 18px !important;
+}
+html.sladar-overlay-radar-minimap.sladar-minimap-br .map-viewport {
+  bottom: 18px !important;
+  right: 18px !important;
+}
+html.sladar-overlay-radar-minimap.sladar-minimap-frameless .map-viewport {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+html.sladar-overlay-minimap-widget.sladar-overlay-radar-minimap .map-viewport {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  box-shadow: none !important;
+}
+html.sladar-overlay-radar-minimap #radar {
+  position: absolute !important;
+  left: 0 !important;
+  top: -45px !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 100% !important;
+  height: calc(100% + 90px) !important;
 }
 )sladar_css";
 
 // Default JSON config used exclusively by the overlay (never touches browser localStorage).
+// Defaults to corner 2D minimap + Enemy boxes together, with radar rotating and following the
+// local player and only Enemies, Health, and C4 enabled by default (teammates disabled).
 inline constexpr const char* default_overlay_config_json =
-    R"sladar_json({"version":1,"source":{"mode":"web","pollMs":4},"radar":{"enemies":true,"teammates":true,"cones":false,"names":true,"health":true,"armor":true,"weapons":false,"grenades":true,"equipment":true,"bomb":true,"spotted":true,"boxes":true,"boxFov":90,"rotate":false,"follow":false,"highContrast":false,"reduceMotion":false,"highRefresh":false,"transparentBackground":true,"competitiveColors":false,"zoom":1,"maxRange":0,"density":"comfortable","map":"","colors":{"local":"#63edc1","team":"#61c7e8","enemy":"#ef7379","dead":"#73838a","unknown":"#b5c2cc","item":"#f0b56b"}},"box":{"color":{"r":239,"g":115,"b":121,"a":255},"showName":true,"showDistance":true,"showWeapon":false,"nameColor":{"r":231,"g":240,"b":242,"a":255},"showHealthbar":true,"healthbarCopyBox":false,"showCrosshair":true,"lineWidth":1.5}})sladar_json";
+    R"sladar_json({"version":2,"source":{"mode":"web","pollMs":4},"radar":{"showRadar":true,"layout":"minimap","minimapPosition":"top-left","minimapSize":280,"minimapOpacity":0.88,"enemies":true,"teammates":false,"cones":false,"names":false,"health":true,"armor":false,"weapons":false,"grenades":false,"equipment":false,"bomb":true,"spotted":false,"boxes":true,"boxFov":90,"rotate":true,"follow":true,"highContrast":false,"reduceMotion":false,"highRefresh":false,"transparentBackground":true,"competitiveColors":false,"zoom":1.6,"maxRange":0,"density":"comfortable","map":"","colors":{"local":"#63edc1","team":"#61c7e8","enemy":"#ef7379","dead":"#73838a","unknown":"#b5c2cc","item":"#f0b56b"}},"box":{"color":{"r":239,"g":115,"b":121,"a":255},"showName":true,"showDistance":true,"showWeapon":false,"nameColor":{"r":231,"g":240,"b":242,"a":255},"showHealthbar":true,"healthbarCopyBox":false,"showCrosshair":true,"lineWidth":1.5}})sladar_json";
 
 // User script injected at DOCUMENT_START into the click-through overlay WebView.
 // 1. Redirects localStorage['sladar.settings.v1'] into memory so browser settings are never touched.
 // 2. Taps Sladar's single EventSource('/api/stream') to feed the enhanced RGBA box renderer and the ImGui menu.
 // 3. Syncs live settings from the ImGui menu into both web/app.js controls (2D radar) and the custom box canvas.
 // 4. Proxies same-origin /api/lan and /api/funnel requests for the ImGui menu's Hosting tab.
-inline std::string build_overlay_init_script(std::string_view initial_config_json) {
+inline std::string build_overlay_init_script(std::string_view initial_config_json, bool native_boxes = false) {
     std::string safe_json;
     safe_json.reserve(initial_config_json.size());
     for (unsigned char ch : initial_config_json) {
@@ -66,7 +131,10 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     return R"sladar_js(
 (() => {
   'use strict';
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
 
+  const NATIVE_BOXES = )sladar_js" +
+           std::string{native_boxes ? "true" : "false"} + R"sladar_js(;
   const SETTINGS_KEY = 'sladar.settings.v1';
   const BOX_EYE_HEIGHT = 64;
   const BOX_HEIGHT = 72;
@@ -93,7 +161,7 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
 
   function mergeConfig(raw) {
     const cfg = {
-      version: 1,
+      version: 2,
       source: { ...DEFAULT_CONFIG.source },
       radar: { ...DEFAULT_CONFIG.radar, colors: { ...DEFAULT_CONFIG.radar.colors } },
       box: {
@@ -109,13 +177,30 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
         if (Number.isFinite(s.pollMs)) cfg.source.pollMs = clampInt(s.pollMs, 2, 50, DEFAULT_CONFIG.source.pollMs);
       }
       const r = raw.radar;
+      const isLegacyV1 = !Number.isFinite(raw.version) || raw.version < 2 || typeof r?.showRadar !== 'boolean';
+      const v2RadarDefaultsOnly = new Set([
+        'showRadar', 'teammates', 'cones', 'names', 'armor', 'weapons', 'grenades', 'equipment', 'spotted',
+        'enemies', 'health', 'bomb', 'rotate', 'follow'
+      ]);
       if (r && typeof r === 'object') {
         for (const k of Object.keys(DEFAULT_CONFIG.radar)) {
           if (k === 'colors') continue;
+          if (isLegacyV1 && v2RadarDefaultsOnly.has(k)) continue;
           if (typeof DEFAULT_CONFIG.radar[k] === 'boolean' && typeof r[k] === 'boolean') cfg.radar[k] = r[k];
         }
+        if (r.layout === 'minimap' || r.layout === 'fullscreen') cfg.radar.layout = r.layout;
+        if (r.minimapPosition === 'top-left' || r.minimapPosition === 'top-right' ||
+            r.minimapPosition === 'bottom-left' || r.minimapPosition === 'bottom-right') {
+          cfg.radar.minimapPosition = r.minimapPosition;
+        }
+        if (Number.isFinite(r.minimapSize)) cfg.radar.minimapSize = clampInt(r.minimapSize, 160, 560, 280);
+        if (Number.isFinite(r.minimapOpacity)) {
+          cfg.radar.minimapOpacity = Math.max(0, Math.min(1, Math.round(r.minimapOpacity * 100) / 100));
+        }
         if (Number.isFinite(r.boxFov)) cfg.radar.boxFov = Math.max(60, Math.min(120, Math.round(r.boxFov)));
-        if (Number.isFinite(r.zoom)) cfg.radar.zoom = Math.max(1, Math.min(4, Math.round(r.zoom * 10) / 10));
+        if (!isLegacyV1 && Number.isFinite(r.zoom)) {
+          cfg.radar.zoom = Math.max(1, Math.min(4, Math.round(r.zoom * 10) / 10));
+        }
         if (Number.isFinite(r.maxRange)) cfg.radar.maxRange = Math.max(0, Math.min(500, Math.round(r.maxRange)));
         if (r.density === 'compact' || r.density === 'comfortable') cfg.radar.density = r.density;
         if (typeof r.map === 'string' && /^[a-z0-9_-]{0,128}$/i.test(r.map)) cfg.radar.map = r.map;
@@ -149,8 +234,45 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
            safe_json + R"sladar_js('));
   } catch (_) {}
 
+  function applyRootClasses() {
+    const root = document.documentElement;
+    if (!root) return;
+    const r = config.radar;
+    const showRadar = Boolean(r.showRadar);
+    const isMinimap = showRadar && r.layout !== 'fullscreen';
+    const isFullscreen = showRadar && r.layout === 'fullscreen';
+    root.classList.toggle('sladar-overlay-transparent', Boolean(r.transparentBackground));
+    root.classList.toggle('sladar-overlay-box-mode', !NATIVE_BOXES && Boolean(r.boxes));
+    root.classList.toggle('sladar-overlay-radar-hidden', !showRadar);
+    root.classList.toggle('sladar-overlay-radar-minimap', isMinimap);
+    root.classList.toggle('sladar-overlay-minimap-widget', NATIVE_BOXES && isMinimap);
+    root.classList.toggle('sladar-overlay-radar-fullscreen', isFullscreen);
+    root.classList.toggle('sladar-minimap-tl', r.minimapPosition === 'top-left');
+    root.classList.toggle('sladar-minimap-tr', r.minimapPosition === 'top-right');
+    root.classList.toggle('sladar-minimap-bl', r.minimapPosition === 'bottom-left');
+    root.classList.toggle('sladar-minimap-br', r.minimapPosition === 'bottom-right');
+    root.classList.toggle('sladar-minimap-frameless', r.minimapOpacity <= 0.01);
+    root.style.setProperty('--sladar-minimap-size', `${r.minimapSize}px`);
+    root.style.setProperty('--sladar-minimap-bg', `rgba(16, 18, 22, ${r.minimapOpacity.toFixed(2)})`);
+  }
+  applyRootClasses();
+
+  function isolatedRadarSettings() {
+    // web/app.js's #radar canvas is strictly the 2D radar on the overlay (boxes render on #sladar-overlay-boxes).
+    // When boxes are active alongside the minimap, disable web/app.js's continuous rAF motion/highRefresh
+    // loops so the minimap never competes with box rendering on WebKit's software paint thread.
+    const hideWebRadar = !config.radar.showRadar;
+    const throttleWebRadar = hideWebRadar || Boolean(config.radar.boxes);
+    return {
+      ...config.radar,
+      boxes: false,
+      highRefresh: throttleWebRadar ? false : config.radar.highRefresh,
+      reduceMotion: throttleWebRadar ? true : config.radar.reduceMotion
+    };
+  }
+
   // Isolate Sladar's SETTINGS_KEY inside this overlay WebView so browser localStorage is NEVER read or written.
-  let isolatedSettingsJson = JSON.stringify({ version: 1, settings: config.radar });
+  let isolatedSettingsJson = JSON.stringify({ version: 1, settings: isolatedRadarSettings() });
   try {
     const origGet = Storage.prototype.getItem;
     const origSet = Storage.prototype.setItem;
@@ -175,13 +297,59 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     };
   } catch (_) {}
 
-  // Bridge Overlay -> C++ -> ImGui Menu via document.title.
+  // Bridge Overlay -> C++ -> ImGui Menu via document.title (queued so back-to-back writes never coalesce/drop).
   let bridgeSeq = 0;
+  let bridgePendingState = null;
+  const bridgeQueue = [];
+  let bridgeTimer = 0;
+  let bridgeWroteThisTick = false;
+
+  function flushBridge() {
+    bridgeTimer = 0;
+    bridgeWroteThisTick = false;
+    let next = null;
+    if (bridgeQueue.length) {
+      next = bridgeQueue.shift();
+    } else if (bridgePendingState !== null) {
+      next = bridgePendingState;
+      bridgePendingState = null;
+    }
+    if (!next) return;
+    try {
+      document.title = 'SLADAR_BRIDGE:' + next.kind + ':' + (++bridgeSeq) + ':' + next.json;
+      bridgeWroteThisTick = true;
+    } catch (_) {}
+    if (bridgeQueue.length || bridgePendingState !== null) {
+      bridgeTimer = setTimeout(flushBridge, 0);
+    } else {
+      bridgeTimer = setTimeout(() => {
+        bridgeTimer = 0;
+        bridgeWroteThisTick = false;
+      }, 0);
+    }
+  }
+
+  function sendToHostRaw(kind, json) {
+    if (kind === 'STATE') {
+      bridgePendingState = { kind, json };
+    } else {
+      if (bridgeQueue.length >= 16) bridgeQueue.shift();
+      bridgeQueue.push({ kind, json });
+    }
+    if (!bridgeWroteThisTick && !bridgeTimer) {
+      flushBridge();
+    } else if (!bridgeTimer) {
+      bridgeTimer = setTimeout(flushBridge, 0);
+    }
+  }
+
   function sendToHost(kind, obj) {
     try {
-      document.title = 'SLADAR_BRIDGE:' + kind + ':' + (++bridgeSeq) + ':' + JSON.stringify(obj);
+      sendToHostRaw(kind, JSON.stringify(obj));
     } catch (_) {}
   }
+
+  const reusableBoxes = [];
 
   const state = {
     snapshot: null,
@@ -191,6 +359,9 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     highestSeq: 0,
     activeStream: null,
     radarListeners: [],
+    pendingRadarSnap: null,
+    radarForwardTimer: 0,
+    lastRadarForwardAt: 0,
     directStreamOpened: false,
     streamOpenedAt: null,
     initialSnapshotAge: 0,
@@ -199,15 +370,22 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     mapReport: null,
     mapKeys: [],
     selectedId: null,
+    menuActive: true,
     width: 1,
     height: 1,
     dpr: 1,
+    pixelWidth: 0,
+    pixelHeight: 0,
     pending: false,
+    dirtyFull: true,
+    lastBoxDirty: null,
+    lastCrosshairDrawn: false,
     fpsFrames: 0,
     fpsSince: 0,
     fpsHz: 0,
     lastMenuPush: 0,
     lastMenuSig: '',
+    lastStatusSig: '',
     canvas: null,
     ctx: null
   };
@@ -261,7 +439,6 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     return true;
   }
 
-  // Use raw latest local yaw, pitch, and position with zero artificial interpolation lag.
   function boxCamera(local, width) {
     if (!local || !Number.isFinite(local.position?.x) || !Number.isFinite(local.position?.y) ||
         !Number.isFinite(local.position?.z) || !Number.isFinite(local.yaw) || !Number.isFinite(local.pitch)) return null;
@@ -321,20 +498,27 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     return clamped.right - clamped.left >= 2 && clamped.bottom - clamped.top >= 2 ? clamped : null;
   }
 
-  function drawEnemyBox(ctx, box) {
+  function expandDirty(bounds, x0, y0, x1, y1) {
+    if (x0 < bounds.minX) bounds.minX = x0;
+    if (y0 < bounds.minY) bounds.minY = y0;
+    if (x1 > bounds.maxX) bounds.maxX = x1;
+    if (y1 > bounds.maxY) bounds.maxY = y1;
+  }
+
+  function drawEnemyBox(ctx, box, style, dirty) {
     const { player, left, top, right, bottom } = box;
     const w = right - left;
     const h = bottom - top;
-    const boxCol = config.box.color;
-    const boxAlpha = boxCol.a / 255;
 
-    ctx.strokeStyle = rgbaCss(boxCol);
-    ctx.lineWidth = config.box.lineWidth;
+    expandDirty(dirty, left - 12, top - 10, right + 12, bottom + 10);
+
+    ctx.strokeStyle = style.boxCss;
+    ctx.lineWidth = style.lineWidth;
     ctx.strokeRect(left, top, w, h);
 
     const corner = Math.max(5, Math.min(12, Math.min(w, h) * 0.25));
-    ctx.strokeStyle = `rgba(255,255,255,${boxAlpha.toFixed(3)})`;
-    ctx.lineWidth = Math.max(1.5, config.box.lineWidth + 0.5);
+    ctx.strokeStyle = style.cornerCss;
+    ctx.lineWidth = style.cornerWidth;
     ctx.beginPath();
     ctx.moveTo(left, top + corner); ctx.lineTo(left, top); ctx.lineTo(left + corner, top);
     ctx.moveTo(right - corner, top); ctx.lineTo(right, top); ctx.lineTo(right, top + corner);
@@ -354,57 +538,80 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
       const barW = 4;
       const barLeft = left - barW - 4;
       const hp = Math.max(0, Math.min(100, Number(player.health) || 0));
-      const barAlpha = config.box.healthbarCopyBox ? boxAlpha : 1.0;
-      ctx.fillStyle = `rgba(0,0,0,${(0.78 * barAlpha).toFixed(3)})`;
+      ctx.fillStyle = style.hpBgCss;
       ctx.fillRect(barLeft - 1, top - 1, barW + 2, h + 2);
       if (hp > 0) {
         const fillH = Math.max(1, h * hp / 100);
         const fillTop = bottom - fillH;
-        ctx.fillStyle = config.box.healthbarCopyBox ? rgbaCss(boxCol) : healthGradientCss(hp, 1.0);
+        ctx.fillStyle = config.box.healthbarCopyBox ? style.boxCss : healthGradientCss(hp, 1.0);
         ctx.fillRect(barLeft, fillTop, barW, fillH);
       }
     }
 
-    const lines = [];
+    let line0 = null;
+    let line1 = null;
     if (config.box.showName) {
       const baseName = player.name || `Player ${player.id}`;
-      lines.push(config.box.showDistance ? `${baseName} · ${Math.round(box.distance)} m` : baseName);
+      line0 = config.box.showDistance ? `${baseName} · ${Math.round(box.distance)} m` : baseName;
     }
     if ((config.box.showWeapon || config.radar.weapons) && player.weapon) {
-      lines.push(player.weapon);
+      if (line0 === null) line0 = player.weapon;
+      else line1 = player.weapon;
     }
-    if (!lines.length) return;
+    if (line0 === null) return;
 
-    const nameCol = config.box.nameColor;
-    const nameAlpha = nameCol.a / 255;
-    ctx.font = '600 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    const cx = Math.max(60, Math.min(state.width - 60, (left + right) / 2));
-    const baseY = Math.max(14, top - 8 - (lines.length - 1) * 13);
-    lines.forEach((line, index) => {
-      const y = baseY + index * 13;
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = `rgba(4,8,10,${(0.9 * nameAlpha).toFixed(3)})`;
-      ctx.strokeText(line, cx, y);
-      ctx.fillStyle = index === 0 ? rgbaCss(nameCol) : rgbaCss(nameCol, 0.8);
-      ctx.fillText(line, cx, y);
-    });
-    ctx.textAlign = 'start';
+    const lineCount = line1 !== null ? 2 : 1;
+    const cx = Math.max(60, Math.min(state.width - 60, (left + right) * 0.5));
+    const baseY = Math.max(14, top - 8 - (lineCount - 1) * 13);
+    const textW = line1 !== null
+      ? Math.max(ctx.measureText(line0).width, ctx.measureText(line1).width)
+      : ctx.measureText(line0).width;
+    const halfW = Math.ceil(textW * 0.5) + 8;
+    expandDirty(dirty, cx - halfW, baseY - 16, cx + halfW, baseY + (line1 !== null ? 22 : 8));
+
+    ctx.fillStyle = style.shadowCss;
+    ctx.fillText(line0, cx + 1, baseY + 1);
+    if (line1 !== null) ctx.fillText(line1, cx + 1, baseY + 14);
+    ctx.fillStyle = style.nameMainCss;
+    ctx.fillText(line0, cx, baseY);
+    if (line1 !== null) {
+      ctx.fillStyle = style.nameSubCss;
+      ctx.fillText(line1, cx, baseY + 13);
+    }
   }
 
   function renderBoxes() {
     if (!state.ctx) return;
     const ctx = state.ctx;
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
-    ctx.clearRect(0, 0, state.width, state.height);
-    if (!config.radar.boxes || config.source.mode !== 'web') return;
 
-    if (!config.radar.transparentBackground) {
+    const fullRadarBehind = Boolean(config.radar.showRadar) && config.radar.layout === 'fullscreen';
+    const wantOpaqueBg = config.radar.boxes && !config.radar.transparentBackground && !fullRadarBehind;
+    if (state.dirtyFull || wantOpaqueBg || !config.radar.boxes) {
+      ctx.clearRect(0, 0, state.width, state.height);
+      state.dirtyFull = false;
+      state.lastBoxDirty = null;
+      state.lastCrosshairDrawn = false;
+    } else {
+      if (state.lastBoxDirty) {
+        const d = state.lastBoxDirty;
+        ctx.clearRect(d.x, d.y, d.w, d.h);
+        state.lastBoxDirty = null;
+      }
+      if (state.lastCrosshairDrawn && !config.box.showCrosshair) {
+        ctx.clearRect(Math.floor(state.width * 0.5 - 16), Math.floor(state.height * 0.5 - 16), 32, 32);
+        state.lastCrosshairDrawn = false;
+      }
+    }
+    if (!config.radar.boxes) return;
+
+    if (wantOpaqueBg) {
       ctx.fillStyle = '#0d1015';
       ctx.fillRect(0, 0, state.width, state.height);
     }
     if (config.box.showCrosshair) {
-      const cx = state.width / 2, cy = state.height / 2;
+      const cx = state.width * 0.5, cy = state.height * 0.5;
+      ctx.clearRect(Math.floor(cx - 15), Math.floor(cy - 15), 30, 30);
       ctx.strokeStyle = 'rgba(231,240,242,.45)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -413,37 +620,67 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
       ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy - 5);
       ctx.moveTo(cx, cy + 5); ctx.lineTo(cx, cy + 12);
       ctx.stroke();
+      state.lastCrosshairDrawn = true;
     }
+    // Always project using raw latest local camera angles (zero interpolation rubber-banding on mouse movement).
     const camera = boxCamera(state.local, state.width);
     if (!camera || !state.snapshot) return;
-    const boxes = [];
+    reusableBoxes.length = 0;
     for (const player of state.snapshot.players) {
       if (!visibleEnemy(player)) continue;
       const box = enemyBox(player, camera, state.width, state.height);
-      if (box) boxes.push(box);
+      if (box) reusableBoxes.push(box);
     }
-    boxes.sort((a, b) => b.depth - a.depth);
-    for (const box of boxes) drawEnemyBox(ctx, box);
+    if (!reusableBoxes.length) return;
+    reusableBoxes.sort((a, b) => b.depth - a.depth);
+    const boxCol = config.box.color;
+    const nameCol = config.box.nameColor;
+    const boxAlpha = boxCol.a / 255;
+    const nameAlpha = nameCol.a / 255;
+    const style = {
+      boxCss: rgbaCss(boxCol),
+      cornerCss: `rgba(255,255,255,${boxAlpha.toFixed(3)})`,
+      lineWidth: config.box.lineWidth,
+      cornerWidth: Math.max(1.5, config.box.lineWidth + 0.5),
+      hpBgCss: `rgba(0,0,0,${(0.78 * (config.box.healthbarCopyBox ? boxAlpha : 1.0)).toFixed(3)})`,
+      shadowCss: `rgba(4,8,10,${(0.92 * nameAlpha).toFixed(3)})`,
+      nameMainCss: rgbaCss(nameCol),
+      nameSubCss: rgbaCss(nameCol, 0.8)
+    };
+    const dirty = { minX: state.width, minY: state.height, maxX: 0, maxY: 0 };
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (let i = 0; i < reusableBoxes.length; ++i) drawEnemyBox(ctx, reusableBoxes[i], style, dirty);
+    ctx.textAlign = 'start';
+    if (dirty.maxX > dirty.minX && dirty.maxY > dirty.minY) {
+      const x = Math.max(0, Math.floor(dirty.minX) - 2);
+      const y = Math.max(0, Math.floor(dirty.minY) - 2);
+      const x2 = Math.min(state.width, Math.ceil(dirty.maxX) + 2);
+      const y2 = Math.min(state.height, Math.ceil(dirty.maxY) + 2);
+      if (x2 > x && y2 > y) {
+        state.lastBoxDirty = { x, y, w: x2 - x, h: y2 - y };
+      }
+    }
   }
 
   function frame(now) {
     state.pending = false;
     renderBoxes();
-    if (config.source.mode === 'web' && config.radar.highRefresh) {
+    if (config.radar.boxes && config.radar.highRefresh) {
       state.fpsFrames += 1;
       if (state.fpsSince === 0) state.fpsSince = now;
       if (now - state.fpsSince >= 1000) {
         state.fpsHz = Math.round(state.fpsFrames * 1000 / (now - state.fpsSince));
         state.fpsFrames = 0;
         state.fpsSince = now;
-        pushMenuState(true);
+        if (state.menuActive && config.source.mode === 'web') pushMenuState(true);
       }
-      if (config.radar.boxes) requestDraw();
+      requestDraw();
     }
   }
 
   function requestDraw() {
-    if (state.pending || !config.radar.boxes || config.source.mode !== 'web') return;
+    if (NATIVE_BOXES || state.pending || !config.radar.boxes) return;
     state.pending = true;
     requestAnimationFrame(frame);
   }
@@ -451,11 +688,21 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
   function resizeBoxCanvas() {
     if (!state.canvas) return;
     const rect = state.canvas.getBoundingClientRect();
-    state.width = Math.max(1, rect.width || window.innerWidth);
-    state.height = Math.max(1, rect.height || window.innerHeight);
-    state.dpr = Math.min(2, window.devicePixelRatio || 1);
-    state.canvas.width = Math.round(state.width * state.dpr);
-    state.canvas.height = Math.round(state.height * state.dpr);
+    const w = Math.max(1, rect.width || window.innerWidth);
+    const h = Math.max(1, rect.height || window.innerHeight);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
+    state.width = w;
+    state.height = h;
+    state.dpr = dpr;
+    if (pw !== state.pixelWidth || ph !== state.pixelHeight) {
+      state.pixelWidth = pw;
+      state.pixelHeight = ph;
+      state.canvas.width = pw;
+      state.canvas.height = ph;
+      state.dirtyFull = true;
+    }
     requestDraw();
   }
 
@@ -496,15 +743,17 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
   function pushMenuState(force = false) {
     if (config.source.mode !== 'web') return;
     const now = performance.now();
-    if (!force && now - state.lastMenuPush < 250) return;
+    if (!force && !state.menuActive && now - state.lastMenuPush < 1000) return;
+    if (!force && state.menuActive && now - state.lastMenuPush < 250) return;
     const summary = computeStatusSummary();
+    const statusSig = `${summary.feed}|${summary.label}|${summary.source}|${summary.diagnostic}|${summary.boxNote}|${summary.map}|${summary.mapReport}|${summary.mapKeys.length}|${summary.players.length}`;
+    if (!force && !state.menuActive && statusSig === state.lastStatusSig) return;
     const json = JSON.stringify(summary);
     if (!force && json === state.lastMenuSig) return;
     state.lastMenuPush = now;
     state.lastMenuSig = json;
-    try {
-      document.title = 'SLADAR_BRIDGE:STATE:' + (++bridgeSeq) + ':' + json;
-    } catch (_) {}
+    state.lastStatusSig = statusSig;
+    sendToHostRaw('STATE', json);
   }
 
   async function refreshMapCatalog() {
@@ -524,6 +773,41 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     state.highestSeq = Math.max(state.highestSeq + 1, seq);
     snap.sequence = state.highestSeq;
     return snap;
+  }
+
+  // Coalesce snapshot forwarding to web/app.js so bursts of SSE/direct events drop stale frames
+  // and the 2D minimap never builds up a paint backlog behind box rendering.
+  function flushRadarForward() {
+    state.radarForwardTimer = 0;
+    const snap = state.pendingRadarSnap;
+    state.pendingRadarSnap = null;
+    if (!snap || !config.radar.showRadar || !state.radarListeners.length) return;
+    state.lastRadarForwardAt = performance.now();
+    normalizeSequence(snap);
+    const payload = JSON.stringify(snap);
+    for (const listener of state.radarListeners) {
+      try {
+        listener(new MessageEvent('radar', { data: payload }));
+      } catch (_) {}
+    }
+  }
+
+  function queueRadarForward(snap, immediate = false) {
+    if (!config.radar.showRadar || !state.radarListeners.length) return;
+    state.pendingRadarSnap = snap;
+    if (immediate) {
+      if (state.radarForwardTimer) {
+        clearTimeout(state.radarForwardTimer);
+        state.radarForwardTimer = 0;
+      }
+      flushRadarForward();
+      return;
+    }
+    if (state.radarForwardTimer) return;
+    const minGap = config.radar.boxes ? 50 : 16;
+    const elapsed = performance.now() - state.lastRadarForwardAt;
+    const delay = elapsed >= minGap ? 0 : Math.ceil(minGap - elapsed);
+    state.radarForwardTimer = setTimeout(flushRadarForward, delay);
   }
 
   // Tap Sladar's single EventSource('/api/stream') without creating a second SSE connection.
@@ -581,16 +865,9 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
             state.lastSnapshotAt = first ? performance.now() - state.initialSnapshotAge : performance.now();
             state.snapshot = snap;
             state.local = snap.players.find((p) => p.local) || null;
-            if (state.radarListeners.length) {
-              normalizeSequence(snap);
-              const payload = JSON.stringify(snap);
-              for (const listener of state.radarListeners) {
-                try {
-                  listener(new MessageEvent('radar', { data: payload }));
-                } catch (_) {}
-              }
-            }
-            requestDraw();
+            // Forward only the latest snapshot to web/app.js (coalesced) when 2D radar is enabled.
+            queueRadarForward(snap, first || modeChanged);
+            if (config.radar.boxes) requestDraw();
             pushMenuState(first || modeChanged);
           } catch (_) {}
         });
@@ -601,7 +878,7 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     Object.assign(window.EventSource, NativeEventSource);
   }
 
-  // Called by C++ in Direct Memory + 2D Radar mode to feed direct CS2 snapshots into web/app.js.
+  // Called by C++ in Direct Memory mode when 2D Radar (or Radar + Boxes together) uses the overlay WebView.
   window.__sladarOverlayDirectSnapshot = (snap) => {
     if (config.source.mode !== 'memory' || !snap || !Array.isArray(snap.players)) return;
     if (state.activeStream && !state.directStreamOpened) {
@@ -610,13 +887,14 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
         if (typeof state.activeStream.onopen === 'function') state.activeStream.onopen(new Event('open'));
       } catch (_) {}
     }
-    normalizeSequence(snap);
-    const encoded = JSON.stringify(snap);
-    for (const listener of state.radarListeners) {
-      try {
-        listener(new MessageEvent('radar', { data: encoded }));
-      } catch (_) {}
-    }
+    const first = state.lastSequence === null;
+    const modeChanged = snap.source !== state.snapshot?.source;
+    state.lastSequence = snap.sequence;
+    state.lastSnapshotAt = performance.now();
+    state.snapshot = snap;
+    state.local = snap.players.find((p) => p.local) || null;
+    queueRadarForward(snap, first || modeChanged);
+    if (config.radar.boxes) requestDraw();
   };
 
   function syncDomControl(id, value, eventName) {
@@ -638,14 +916,16 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
 
   function syncRadarDom() {
     const r = config.radar;
+    const showRadar = Boolean(r.showRadar);
+    const throttleWebRadar = !showRadar || Boolean(r.boxes);
     const checks = [
       ['show-enemies', r.enemies], ['show-teammates', r.teammates], ['show-cones', r.cones],
       ['show-names', r.names], ['show-health', r.health], ['show-armor', r.armor],
       ['show-weapons', r.weapons], ['show-grenades', r.grenades], ['show-equipment', r.equipment],
-      ['show-bomb', r.bomb], ['show-spotted', r.spotted], ['show-boxes', r.boxes],
+      ['show-bomb', r.bomb], ['show-spotted', r.spotted], ['show-boxes', false],
       ['rotate-map', r.rotate], ['follow-local', r.follow], ['high-contrast', r.highContrast],
-      ['reduce-motion', r.reduceMotion], ['competitive-colors', r.competitiveColors],
-      ['high-refresh', r.highRefresh], ['transparent-background', r.transparentBackground]
+      ['reduce-motion', throttleWebRadar ? true : r.reduceMotion], ['competitive-colors', r.competitiveColors],
+      ['high-refresh', throttleWebRadar ? false : r.highRefresh], ['transparent-background', r.transparentBackground]
     ];
     for (const [id, val] of checks) syncDomControl(id, val, 'change');
     syncDomControl('box-fov', r.boxFov, 'input');
@@ -656,10 +936,8 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     for (const ck of Object.keys(r.colors)) {
       syncDomControl(`color-${ck}`, r.colors[ck], 'input');
     }
-    if (document.documentElement) {
-      document.documentElement.classList.toggle('sladar-overlay-box-mode',
-        Boolean(r.boxes) && config.source.mode === 'web');
-    }
+    applyRootClasses();
+    state.dirtyFull = true;
     if (!r.highRefresh) {
       state.fpsFrames = 0;
       state.fpsSince = 0;
@@ -667,12 +945,18 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
     }
   }
 
+  function replaySnapshotToWebRadar() {
+    if (!state.snapshot || !state.radarListeners.length) return;
+    queueRadarForward(state.snapshot, true);
+  }
+
   window.__sladarOverlayApply = (msg) => {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'config' && msg.config) {
       const prevMode = config.source.mode;
+      const prevShowRadar = config.radar.showRadar;
       config = mergeConfig(msg.config);
-      isolatedSettingsJson = JSON.stringify({ version: 1, settings: config.radar });
+      isolatedSettingsJson = JSON.stringify({ version: 1, settings: isolatedRadarSettings() });
       syncRadarDom();
       if (config.source.mode !== prevMode) {
         state.directStreamOpened = false;
@@ -681,8 +965,16 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
           pushMenuState(true);
         }
       }
+      if (!prevShowRadar && config.radar.showRadar) {
+        replaySnapshotToWebRadar();
+      }
       renderBoxes();
       requestDraw();
+    } else if (msg.type === 'menu-active') {
+      const nextActive = Boolean(msg.active);
+      const becameActive = nextActive && !state.menuActive;
+      state.menuActive = nextActive;
+      if (becameActive) pushMenuState(true);
     } else if (msg.type === 'fit') {
       document.getElementById('zoom-fit')?.click();
     } else if (msg.type === 'select-player') {
@@ -724,13 +1016,17 @@ inline std::string build_overlay_init_script(std::string_view initial_config_jso
 
   function mountBoxCanvas() {
     if (state.canvas || !document.body) return;
-    const canvas = document.createElement('canvas');
-    canvas.id = 'sladar-overlay-boxes';
-    document.body.appendChild(canvas);
-    state.canvas = canvas;
-    state.ctx = canvas.getContext('2d');
-    resizeBoxCanvas();
-    new ResizeObserver(resizeBoxCanvas).observe(canvas);
+    if (!NATIVE_BOXES) {
+      const canvas = document.createElement('canvas');
+      canvas.id = 'sladar-overlay-boxes';
+      document.body.appendChild(canvas);
+      state.canvas = canvas;
+      state.ctx = canvas.getContext('2d');
+      resizeBoxCanvas();
+      new ResizeObserver(resizeBoxCanvas).observe(canvas);
+    } else {
+      state.canvas = document.body;
+    }
     syncRadarDom();
     requestDraw();
     setInterval(() => {
@@ -1049,6 +1345,7 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
       <button id="quick-src-mem" class="im-seg-btn" type="button" title="Read CS2 memory directly (low latency)">Direct Memory</button>
     </div>
     <label>Map <select id="map-select"><option value="">Auto</option></select></label>
+    <label class="im-check"><input id="quick-radar" type="checkbox">2D Radar</label>
     <label class="im-check"><input id="quick-boxes" type="checkbox">Enemy boxes</label>
     <span class="im-spacer"></span>
     <span class="im-note-pill">Overlay-only settings</span>
@@ -1085,7 +1382,7 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
       <div class="im-section">
         <div class="im-section-hdr"><span>▼ Enemy Box View</span></div>
         <div class="im-section-body">
-          <label class="im-check"><input id="opt-boxes" type="checkbox">Enable Enemy boxes (disables 2D map)</label>
+          <label class="im-check"><input id="opt-boxes" type="checkbox">Enable Enemy boxes</label>
           <div class="im-slider-row">
             <span>Camera FOV</span>
             <input id="opt-box-fov" type="range" min="60" max="120" step="1" value="90">
@@ -1156,6 +1453,39 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
 
     <!-- CAMERA & DISPLAY TAB -->
     <section id="pane-camera" class="im-pane">
+      <div class="im-section">
+        <div class="im-section-hdr"><span>▼ 2D Radar Overlay</span></div>
+        <div class="im-section-body">
+          <label class="im-check"><input id="opt-show-radar" type="checkbox">Show 2D Radar</label>
+          <div class="im-row">
+            <span>Radar layout</span>
+            <select id="opt-radar-layout">
+              <option value="minimap">Corner minimap</option>
+              <option value="fullscreen">Full-screen</option>
+            </select>
+          </div>
+          <div id="minimap-pos-row" class="im-row">
+            <span>Minimap corner</span>
+            <select id="opt-minimap-pos">
+              <option value="top-left">Top-left</option>
+              <option value="top-right">Top-right</option>
+              <option value="bottom-left">Bottom-left</option>
+              <option value="bottom-right">Bottom-right</option>
+            </select>
+          </div>
+          <div id="minimap-size-row" class="im-slider-row">
+            <span>Minimap size</span>
+            <input id="opt-minimap-size" type="range" min="160" max="560" step="10" value="280">
+            <span id="val-minimap-size" class="im-mono im-slider-val">280 px</span>
+          </div>
+          <div id="minimap-opacity-row" class="im-slider-row">
+            <span>Minimap background</span>
+            <input id="opt-minimap-opacity" type="range" min="0" max="100" step="5" value="88">
+            <span id="val-minimap-opacity" class="im-mono im-slider-val">88%</span>
+          </div>
+        </div>
+      </div>
+
       <div class="im-section">
         <div class="im-section-hdr"><span>▼ Camera</span></div>
         <div class="im-section-body">
@@ -1342,13 +1672,30 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
       if (raw.source.mode === 'memory' || raw.source.mode === 'web') cfg.source.mode = raw.source.mode;
       if (Number.isFinite(raw.source.pollMs)) cfg.source.pollMs = clampInt(raw.source.pollMs, 2, 50, 4);
     }
+    const isLegacyV1 = !Number.isFinite(raw.version) || raw.version < 2 || typeof raw.radar?.showRadar !== 'boolean';
+    const v2RadarDefaultsOnly = new Set([
+      'showRadar', 'teammates', 'cones', 'names', 'armor', 'weapons', 'grenades', 'equipment', 'spotted',
+      'enemies', 'health', 'bomb', 'rotate', 'follow'
+    ]);
     if (raw.radar && typeof raw.radar === 'object') {
       for (const k of Object.keys(cfg.radar)) {
         if (k === 'colors') continue;
+        if (isLegacyV1 && v2RadarDefaultsOnly.has(k)) continue;
         if (typeof cfg.radar[k] === 'boolean' && typeof raw.radar[k] === 'boolean') cfg.radar[k] = raw.radar[k];
       }
+      if (raw.radar.layout === 'minimap' || raw.radar.layout === 'fullscreen') cfg.radar.layout = raw.radar.layout;
+      if (raw.radar.minimapPosition === 'top-left' || raw.radar.minimapPosition === 'top-right' ||
+          raw.radar.minimapPosition === 'bottom-left' || raw.radar.minimapPosition === 'bottom-right') {
+        cfg.radar.minimapPosition = raw.radar.minimapPosition;
+      }
+      if (Number.isFinite(raw.radar.minimapSize)) cfg.radar.minimapSize = clampInt(raw.radar.minimapSize, 160, 560, 280);
+      if (Number.isFinite(raw.radar.minimapOpacity)) {
+        cfg.radar.minimapOpacity = Math.max(0, Math.min(1, Math.round(raw.radar.minimapOpacity * 100) / 100));
+      }
       if (Number.isFinite(raw.radar.boxFov)) cfg.radar.boxFov = clampInt(raw.radar.boxFov, 60, 120, 90);
-      if (Number.isFinite(raw.radar.zoom)) cfg.radar.zoom = Math.max(1, Math.min(4, Math.round(raw.radar.zoom * 10) / 10));
+      if (!isLegacyV1 && Number.isFinite(raw.radar.zoom)) {
+        cfg.radar.zoom = Math.max(1, Math.min(4, Math.round(raw.radar.zoom * 10) / 10));
+      }
       if (Number.isFinite(raw.radar.maxRange)) cfg.radar.maxRange = clampInt(raw.radar.maxRange, 0, 500, 0);
       if (raw.radar.density === 'compact' || raw.radar.density === 'comfortable') cfg.radar.density = raw.radar.density;
       if (typeof raw.radar.map === 'string' && /^[a-z0-9_-]{0,128}$/i.test(raw.radar.map)) cfg.radar.map = raw.radar.map;
@@ -1384,11 +1731,51 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
            safe_json + R"sladar_html('));
   } catch (_) {}
 
-  // Bridge Menu -> C++ Host via document.title (coalesced on rAF for smooth slider/color drags).
+  // Bridge Menu -> C++ Host via document.title (coalesced on rAF for smooth slider/color drags
+  // and queued across ticks so synchronous back-to-back messages never overwrite each other).
   let bridgeSeq = 0;
   let configPushRaf = 0;
+  let pendingConfigJson = null;
+  const hostQueue = [];
+  let hostTimer = 0;
+  let hostWroteThisTick = false;
+
+  function flushHostBridge() {
+    hostTimer = 0;
+    hostWroteThisTick = false;
+    let next = null;
+    if (pendingConfigJson !== null) {
+      next = { kind: 'CONFIG', json: pendingConfigJson };
+      pendingConfigJson = null;
+    } else if (hostQueue.length) {
+      next = hostQueue.shift();
+    }
+    if (!next) return;
+    document.title = 'SLADAR_BRIDGE:' + next.kind + ':' + (++bridgeSeq) + ':' + next.json;
+    hostWroteThisTick = true;
+    if (hostQueue.length || pendingConfigJson !== null) {
+      hostTimer = setTimeout(flushHostBridge, 0);
+    } else {
+      hostTimer = setTimeout(() => {
+        hostTimer = 0;
+        hostWroteThisTick = false;
+      }, 0);
+    }
+  }
+
   function sendToHost(kind, payload) {
-    document.title = 'SLADAR_BRIDGE:' + kind + ':' + (++bridgeSeq) + ':' + JSON.stringify(payload);
+    const json = JSON.stringify(payload);
+    if (kind === 'CONFIG') {
+      pendingConfigJson = json;
+    } else {
+      if (hostQueue.length >= 16) hostQueue.shift();
+      hostQueue.push({ kind, json });
+    }
+    if (!hostWroteThisTick && !hostTimer) {
+      flushHostBridge();
+    } else if (!hostTimer) {
+      hostTimer = setTimeout(flushHostBridge, 0);
+    }
   }
 
   function flushConfigNow() {
@@ -1765,6 +2152,7 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
 
   // Bind standard radar checkboxes & box controls.
   const radarChecks = [
+    ['opt-show-radar', 'showRadar'], ['quick-radar', 'showRadar'],
     ['opt-boxes', 'boxes'], ['quick-boxes', 'boxes'], ['opt-enemies', 'enemies'], ['opt-teammates', 'teammates'],
     ['opt-cones', 'cones'], ['opt-names', 'names'], ['opt-health', 'health'], ['opt-armor', 'armor'],
     ['opt-weapons', 'weapons'], ['opt-spotted', 'spotted'], ['opt-grenades', 'grenades'],
@@ -1787,8 +2175,8 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     byId('val-poll-ms').textContent = `${config.source.pollMs} ms (~${approxHz} Hz)`;
     byId('poll-ms-row').style.opacity = isMem ? '1' : '0.55';
     byId('source-mode-hint').textContent = isMem
-      ? 'Reading CS2 directly via Sladar\u2019s read-only collector (process_vm_readv + schema resolver) and drawing enemy boxes natively with Cairo for minimal camera lag.'
-      : 'Receiving snapshots from Sladar\u2019s HTTP/SSE web stream (supports --demo, LAN/Funnel sharing, and GSI map detection).';
+      ? 'Reading CS2 directly via Sladar\u2019s read-only collector (process_vm_readv + schema resolver) and drawing enemy boxes natively via Cairo at full poll rate, alongside the compact 2D minimap.'
+      : 'Streaming snapshots natively from Sladar\u2019s HTTP/SSE endpoint into Cairo enemy boxes (supports --demo, LAN/Funnel sharing, and GSI map detection).';
   }
 
   function setDataSource(mode) {
@@ -1799,10 +2187,30 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     pushConfig();
   }
 
+  function updateMinimapControlsState() {
+    const show = Boolean(config.radar.showRadar);
+    const isMinimap = show && config.radar.layout !== 'fullscreen';
+    byId('opt-radar-layout').value = config.radar.layout;
+    byId('opt-radar-layout').disabled = !show;
+    byId('opt-minimap-pos').value = config.radar.minimapPosition;
+    byId('opt-minimap-pos').disabled = !isMinimap;
+    byId('opt-minimap-size').value = String(config.radar.minimapSize);
+    byId('opt-minimap-size').disabled = !isMinimap;
+    byId('val-minimap-size').textContent = `${config.radar.minimapSize} px`;
+    const pct = Math.round(config.radar.minimapOpacity * 100);
+    byId('opt-minimap-opacity').value = String(pct);
+    byId('opt-minimap-opacity').disabled = !isMinimap;
+    byId('val-minimap-opacity').textContent = `${pct}%`;
+    for (const id of ['minimap-pos-row', 'minimap-size-row', 'minimap-opacity-row']) {
+      byId(id).style.opacity = isMinimap ? '1' : '0.5';
+    }
+  }
+
   function renderControlsFromConfig() {
     renderSourceControls();
     for (const [id, key] of radarChecks) byId(id).checked = Boolean(config.radar[key]);
     for (const [id, key] of boxChecks) byId(id).checked = Boolean(config.box[key]);
+    updateMinimapControlsState();
     byId('opt-box-fov').value = String(config.radar.boxFov);
     byId('val-box-fov').textContent = `${config.radar.boxFov}°`;
     byId('opt-box-width').value = String(config.box.lineWidth);
@@ -1813,7 +2221,7 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     byId('val-zoom').textContent = `${config.radar.zoom.toFixed(1)}×`;
     byId('opt-density').value = config.radar.density;
     byId('map-select').value = config.radar.map;
-    byId('map-select').disabled = lastState.source === 'demo' || config.radar.boxes;
+    byId('map-select').disabled = lastState.source === 'demo' || !config.radar.showRadar;
     for (const w of Object.values(markerWidgets)) w.syncRow();
     boxColorPicker.refresh();
     nameColorPicker.refresh();
@@ -1836,12 +2244,39 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
       if (key === 'boxes') {
         byId('opt-boxes').checked = config.radar.boxes;
         byId('quick-boxes').checked = config.radar.boxes;
-        byId('map-select').disabled = lastState.source === 'demo' || config.radar.boxes;
+      } else if (key === 'showRadar') {
+        byId('opt-show-radar').checked = config.radar.showRadar;
+        byId('quick-radar').checked = config.radar.showRadar;
+        byId('map-select').disabled = lastState.source === 'demo' || !config.radar.showRadar;
+        updateMinimapControlsState();
       }
       pushConfig();
       renderRoster();
     });
   }
+  byId('opt-radar-layout').addEventListener('change', () => {
+    config.radar.layout = byId('opt-radar-layout').value === 'fullscreen' ? 'fullscreen' : 'minimap';
+    updateMinimapControlsState();
+    pushConfig();
+  });
+  byId('opt-minimap-pos').addEventListener('change', () => {
+    const val = byId('opt-minimap-pos').value;
+    if (val === 'top-left' || val === 'top-right' || val === 'bottom-left' || val === 'bottom-right') {
+      config.radar.minimapPosition = val;
+      pushConfig();
+    }
+  });
+  byId('opt-minimap-size').addEventListener('input', () => {
+    config.radar.minimapSize = clampInt(byId('opt-minimap-size').value, 160, 560, 280);
+    byId('val-minimap-size').textContent = `${config.radar.minimapSize} px`;
+    pushConfig(false);
+  });
+  byId('opt-minimap-opacity').addEventListener('input', () => {
+    const pct = clampInt(byId('opt-minimap-opacity').value, 0, 100, 88);
+    config.radar.minimapOpacity = Math.round(pct) / 100;
+    byId('val-minimap-opacity').textContent = `${pct}%`;
+    pushConfig(false);
+  });
   for (const [id, key] of boxChecks) {
     byId(id).addEventListener('change', () => {
       config.box[key] = byId(id).checked;
@@ -1929,14 +2364,14 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     if (config.radar.map && !keys.includes(config.radar.map)) keys.push(config.radar.map);
     if (lastState.source === 'demo' && !keys.includes('de_mirage')) keys.push('de_mirage');
     keys.sort((a, b) => mapLabel(a).localeCompare(mapLabel(b)));
-    const sig = JSON.stringify([detected, keys, lastState.source, config.radar.boxes, config.radar.map]);
+    const sig = JSON.stringify([detected, keys, lastState.source, config.radar.showRadar, config.radar.map]);
     if (sig === lastMapSig) return;
     lastMapSig = sig;
     const sel = byId('map-select');
     const autoText = detected ? `Auto · ${mapLabel(detected)}` : 'Auto';
     sel.replaceChildren(new Option(autoText, ''), ...keys.map((k) => new Option(mapLabel(k), k)));
     sel.value = lastState.source === 'demo' ? 'de_mirage' : config.radar.map;
-    sel.disabled = lastState.source === 'demo' || config.radar.boxes;
+    sel.disabled = lastState.source === 'demo' || !config.radar.showRadar;
   }
 
   function renderInspector() {
@@ -2139,7 +2574,7 @@ inline std::string build_imgui_menu_html(std::string_view initial_config_json, s
     if (!next || typeof next !== 'object') return;
     const expected = config.source.mode;
     if (next.dataSource && next.dataSource !== expected) return;
-    if (next.dataSource === 'memory' && (!next.mapKeys || !next.mapKeys.length) && lastState.mapKeys?.length) {
+    if ((!next.mapKeys || !next.mapKeys.length) && lastState.mapKeys?.length) {
       next = { ...next, mapKeys: lastState.mapKeys };
     }
     lastState = next;

@@ -1,0 +1,19 @@
+Start testing: Dec 31 16:55 AEDT
+----------------------------------------------------------
+1/1 Testing: overlay_suite
+1/1 Test: overlay_suite
+Command: "/home/pc/slader/overlay/build/sladar_overlay_test"
+Directory: /home/pc/slader/overlay/build
+"overlay_suite" start time: Dec 31 16:55 AEDT
+Output:
+----------------------------------------------------------
+All overlay tests passed.
+<end of output>
+Test time =   0.82 sec
+----------------------------------------------------------
+Test Passed.
+"overlay_suite" end time: Dec 31 16:55 AEDT
+"overlay_suite" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 31 16:55 AEDT
