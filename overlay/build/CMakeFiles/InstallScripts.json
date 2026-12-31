@@ -1,7 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"/home/pc/slader/overlay/build/cmake_install.cmake"
-	],
-	"Parallel" : false
-}
