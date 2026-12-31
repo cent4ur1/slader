@@ -88,6 +88,7 @@ struct overlay_options {
     std::optional<data_source_mode> source_override;
     std::optional<unsigned int> poll_ms_override;
     bool start_menu_hidden{false};  // By default, open the ImGui menu immediately when overlay runs.
+    bool debug_telemetry{false};
     unsigned int memory_limit_mb{default_memory_limit_mb};
     std::string socket_path;
     hotkey_spec hotkey{mod1_mask | shift_mask, "s", default_hotkey};
@@ -469,6 +470,7 @@ inline std::string_view usage_text() {
            "  --hide-menu            start with the ImGui menu window hidden\n"
            "  --hotkey SPEC          optional global X11 menu toggle hotkey (default: Alt+Shift+S)\n"
            "  --memory-limit-mb N    optional WebKit memory limit in MB, 0 disables (default: 0)\n"
+           "  --debug                print periodic performance/RSS diagnostics to stderr\n"
            "  --socket PATH          Unix control socket path (default: $XDG_RUNTIME_DIR/sladar-overlay.sock)\n"
            "  -h, --help             show this help\n\n"
            "Remote actions:\n"
@@ -525,6 +527,11 @@ inline bool parse_arguments(int argc, char** argv, overlay_options& output, std:
         }
         if (arg == "--hide-menu") {
             output.start_menu_hidden = true;
+            has_startup_only = true;
+            continue;
+        }
+        if (arg == "--debug") {
+            output.debug_telemetry = true;
             has_startup_only = true;
             continue;
         }

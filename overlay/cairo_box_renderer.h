@@ -317,8 +317,32 @@ inline std::vector<projected_enemy_box> compute_enemy_boxes(const radar_snapshot
     return std::vector<projected_enemy_box>(buf.begin(), buf.begin() + static_cast<std::ptrdiff_t>(count));
 }
 
+// Fast visual equality check so GTK skips full-screen ARGB redraws when boxes have not moved.
+inline bool enemy_boxes_visually_equal(const projected_enemy_box* a, std::size_t a_count,
+                                       const projected_enemy_box* b, std::size_t b_count,
+                                       std::optional<std::uint32_t> prev_sel,
+                                       std::optional<std::uint32_t> curr_sel) noexcept {
+    if (a_count != b_count || prev_sel != curr_sel) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a_count; ++i) {
+        if (std::abs(a[i].left - b[i].left) > 0.25 || std::abs(a[i].top - b[i].top) > 0.25 ||
+            std::abs(a[i].right - b[i].right) > 0.25 || std::abs(a[i].bottom - b[i].bottom) > 0.25 ||
+            std::lround(a[i].distance_m) != std::lround(b[i].distance_m)) {
+            return false;
+        }
+        const player_snapshot* pa = a[i].player;
+        const player_snapshot* pb = b[i].player;
+        if (!pa || !pb || pa->id != pb->id || pa->health != pb->health || pa->name != pb->name ||
+            pa->weapon != pb->weapon) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // Native Cairo renderer for Direct Memory Enemy Boxes: draws directly on the GTK3
-// transparent ARGB overlay surface with zero heap allocations per frame and zero WebKit overhead.
+// transparent ARGB overlay surface with zero heap allocations and fast glyph rendering.
 inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, void* cached_font_face, double width, double height,
                              const radar_snapshot& snapshot, const overlay_render_config& cfg,
                              std::optional<std::uint32_t> selected_id) {
@@ -494,15 +518,15 @@ inline void draw_cairo_boxes(const runtime_libs& libs, void* cr, void* cached_fo
             const double tx = cx - (ext.width * 0.5 + ext.x_bearing);
             const double ty = base_y + static_cast<double>(i) * 13.0;
 
-            if (libs.cairo_text_path) {
-                libs.cairo_new_path(cr);
-                libs.cairo_move_to(cr, tx, ty);
-                libs.cairo_text_path(cr, line);
-                libs.cairo_set_source_rgba(cr, 4.0 / 255.0, 8.0 / 255.0, 10.0 / 255.0, 0.9 * name_a);
-                libs.cairo_set_line_width(cr, 3.0);
-                libs.cairo_stroke(cr);
-            }
-            libs.cairo_new_path(cr);
+            // Fast glyph-cached drop shadow instead of expensive per-frame Bezier cairo_text_path stroking.
+            libs.cairo_set_source_rgba(cr, 4.0 / 255.0, 8.0 / 255.0, 10.0 / 255.0, 0.92 * name_a);
+            libs.cairo_move_to(cr, tx + 1.0, ty + 1.0);
+            libs.cairo_show_text(cr, line);
+            libs.cairo_move_to(cr, tx - 1.0, ty);
+            libs.cairo_show_text(cr, line);
+            libs.cairo_move_to(cr, tx, ty - 1.0);
+            libs.cairo_show_text(cr, line);
+
             libs.cairo_move_to(cr, tx, ty);
             libs.cairo_set_source_rgba(cr, name_r, name_g, name_b, i == 0 ? name_a : name_a * 0.8);
             libs.cairo_show_text(cr, line);

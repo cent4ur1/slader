@@ -228,6 +228,7 @@ struct runtime_libs {
     void (*gtk_window_fullscreen)(void*){nullptr};
     void (*gtk_window_fullscreen_on_monitor)(void*, void*, int){nullptr};
     void (*gtk_window_present)(void*){nullptr};
+    int (*gtk_window_is_active)(void*){nullptr};
     void (*gtk_widget_set_app_paintable)(void*, int){nullptr};
     void* (*gtk_widget_get_screen)(void*){nullptr};
     void (*gtk_widget_set_visual)(void*, void*){nullptr};
@@ -496,6 +497,7 @@ struct runtime_libs {
         ok = ok && require_sym(gtk_handle, "gtk_window_fullscreen", gtk_window_fullscreen, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_fullscreen_on_monitor", gtk_window_fullscreen_on_monitor, error);
         ok = ok && require_sym(gtk_handle, "gtk_window_present", gtk_window_present, error);
+        load_sym(gtk_handle, "gtk_window_is_active", gtk_window_is_active);
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_app_paintable", gtk_widget_set_app_paintable, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_get_screen", gtk_widget_get_screen, error);
         ok = ok && require_sym(gtk_handle, "gtk_widget_set_visual", gtk_widget_set_visual, error);

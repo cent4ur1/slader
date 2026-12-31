@@ -423,6 +423,7 @@ public:
 
     using discover_fn = std::function<std::optional<attached_session>(std::string&)>;
     using alive_fn = std::function<bool(const process_identity&)>;
+    using heartbeat_fn = std::function<void(unsigned int capture_hz, std::uint64_t seq)>;
 
     direct_memory_runner() = default;
     direct_memory_runner(discover_fn custom_discover, alive_fn custom_alive)
@@ -430,6 +431,11 @@ public:
     }
     ~direct_memory_runner() {
         stop();
+    }
+
+    void set_heartbeat(heartbeat_fn cb) {
+        std::lock_guard lock{data_mutex_};
+        heartbeat_ = std::move(cb);
     }
 
     direct_memory_runner(const direct_memory_runner&) = delete;
@@ -595,10 +601,22 @@ private:
         unsigned int current_hz = 0;
         int missed_identity_checks = 0;
         auto hz_since = std::chrono::steady_clock::now();
+        auto last_heartbeat = hz_since;
         auto next_identity_check = std::chrono::steady_clock::time_point::min();
 
         while (!stop_requested_.load()) {
             const auto started = std::chrono::steady_clock::now();
+            if (started - last_heartbeat >= std::chrono::seconds{2}) {
+                last_heartbeat = started;
+                heartbeat_fn hb;
+                {
+                    std::lock_guard lock{data_mutex_};
+                    hb = heartbeat_;
+                }
+                if (hb) {
+                    hb(current_hz, sequence);
+                }
+            }
 
             if (session && started >= next_identity_check) {
                 next_identity_check = started + identity_check_interval;
@@ -669,6 +687,7 @@ private:
     void* user_data_{nullptr};
     discover_fn custom_discover_;
     alive_fn custom_alive_;
+    heartbeat_fn heartbeat_;
 
     std::atomic<bool> running_{false};
     std::atomic<bool> stop_requested_{false};

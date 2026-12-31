@@ -124,10 +124,11 @@ void test_cli_arguments() {
         overlay_options options;
         std::string error;
         bool help = false;
-        check(parse_args({"sladar-overlay", "--source", "memory", "--poll-ms", "6"}, options, error, help),
-              "--source memory and --poll-ms 6 succeed");
-        check(options.source_override == data_source_mode::memory && options.poll_ms_override == 6U,
-              "--source memory and --poll-ms populate overrides");
+        check(parse_args({"sladar-overlay", "--source", "memory", "--poll-ms", "6", "--debug"}, options, error, help),
+              "--source memory, --poll-ms 6, and --debug succeed");
+        check(options.source_override == data_source_mode::memory && options.poll_ms_override == 6U &&
+                  options.debug_telemetry,
+              "--source memory, --poll-ms, and --debug populate options");
         options = overlay_options{};
         check(parse_args({"sladar-overlay", "--source", "web"}, options, error, help) &&
                   options.source_override == data_source_mode::web,
@@ -360,6 +361,12 @@ void test_box_projection_and_health_gradient() {
     const auto boxes = compute_enemy_boxes(snap, cfg, 1920.0, 1080.0);
     check(boxes.size() == 1 && boxes[0].player->id == 2U,
           "compute_enemy_boxes projects front alive enemy and culls behind-camera & teammate");
+    check(enemy_boxes_visually_equal(boxes.data(), boxes.size(), boxes.data(), boxes.size(), std::nullopt,
+                                     std::nullopt),
+          "enemy_boxes_visually_equal returns true for identical boxes");
+    check(!enemy_boxes_visually_equal(boxes.data(), boxes.size(), boxes.data(), boxes.size(), std::nullopt,
+                                      std::uint32_t{2}),
+          "enemy_boxes_visually_equal detects selection changes");
     if (boxes.size() == 1) {
         const double center_x = (boxes[0].left + boxes[0].right) * 0.5;
         check(std::abs(center_x - 960.0) < 1.0, "enemy directly ahead projects to horizontal screen center");

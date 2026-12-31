@@ -104,6 +104,7 @@ Start Sladar (`./build/sladar --demo` or the live binary from the repo root), th
 | `--hide-menu` | Start with the ImGui menu window hidden |
 | `--hotkey SPEC` | Optional global X11 shortcut to hide/show the ImGui menu (default `Alt+Shift+S`) |
 | `--memory-limit-mb N` | Optional WebKit memory pressure limit in MB (`0` disables, default `0`) |
+| `--debug` | Print periodic capture/draw/JS/RSS diagnostics to `stderr` |
 | `--socket PATH` | Per-user Unix control socket path (default `$XDG_RUNTIME_DIR/sladar-overlay.sock`) |
 | `-h`, `--help` | Usage |
 
@@ -123,7 +124,8 @@ You can hide the ImGui menu with its **Hide** button (leaving the click-through 
 
 - Shares a single `EventSource('/api/stream')` connection across both the click-through overlay and the ImGui menu (leaving Sladar's remaining SSE slots free).
 - Uses `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`, single shared secondary web process, disabled back/forward page cache, and disabled unused browser subsystems (WebGL, WebAudio, MediaStream/WebRTC, HTML5 SQL databases, DNS prefetching, smooth scrolling, developer extras).
-- Preserves WebKit's zero-copy DMA-BUF GPU compositing on Wayland; defaults `WEBKIT_DISABLE_DMABUF_RENDERER=1` on X11 for reliable per-pixel alpha.
+- In **Direct Memory + Enemy boxes** mode, `overlay_window` runs as a pure GTK3 + Cairo window without creating or keeping a hidden WebView loaded, and skips redundant full-screen redraws when boxes have not visually changed.
+- Defaults `WEBKIT_DISABLE_DMABUF_RENDERER=1`, `WEBKIT_DISABLE_COMPOSITING_MODE=1`, and `__NV_DISABLE_EXPLICIT_SYNC=1` (unless explicitly overridden in the environment) to avoid known Linux NVIDIA/Mesa WebKit2GTK DMA-BUF/compositor freezes after extended uptime.
 
 ## Limitations
 

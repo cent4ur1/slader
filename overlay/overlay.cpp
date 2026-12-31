@@ -23,6 +23,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -49,6 +50,27 @@ constexpr unsigned int save_debounce_ms = 250;
 constexpr std::size_t max_queued_control_js = 8;
 constexpr auto js_in_flight_watchdog = std::chrono::seconds{5};
 constexpr auto x11_raise_min_interval = std::chrono::milliseconds{500};
+
+std::uint64_t steady_ms_now() noexcept {
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count());
+}
+
+unsigned long read_self_rss_mb() {
+#if defined(__linux__)
+    std::ifstream statm{"/proc/self/statm"};
+    unsigned long pages_total = 0;
+    unsigned long pages_rss = 0;
+    if (statm >> pages_total >> pages_rss) {
+        const long page_size = sysconf(_SC_PAGESIZE);
+        if (page_size > 0) {
+            return (pages_rss * static_cast<unsigned long>(page_size)) / (1024UL * 1024UL);
+        }
+    }
+#endif
+    return 0;
+}
 
 enum class active_backend {
     wayland_layer_shell,
@@ -127,6 +149,7 @@ struct overlay_state {
     void* menu_view{nullptr};
     web_js_channel overlay_js;
     web_js_channel menu_js;
+    std::string last_menu_payload;
 
     // Overlay-only configuration state (isolated from browser localStorage)
     std::string settings_path;
@@ -137,15 +160,30 @@ struct overlay_state {
     // Direct CS2 memory capture state (active only when render_cfg.source_mode == memory)
     direct_memory_runner direct_runner;
     radar_snapshot direct_snapshot;
+    radar_snapshot last_drawn_snapshot;
+    std::optional<std::uint32_t> last_drawn_selected_id;
+    bool need_full_cairo_redraw{true};
     std::string direct_status;
     unsigned int direct_hz{0};
     std::uint64_t last_direct_version{0};
     std::chrono::steady_clock::time_point last_direct_menu_push{};
     std::chrono::steady_clock::time_point last_direct_web_push{};
+    std::chrono::steady_clock::time_point last_tick_at{};
     source_mode last_direct_source_mode{source_mode::waiting};
     std::string last_direct_diagnostic;
     unsigned int direct_tick_id{0};
     unsigned int direct_timeout_id{0};
+
+    // Lock-free diagnostic / stall-watchdog counters
+    std::atomic<std::uint64_t> last_ui_heartbeat_ms{0};
+    std::atomic<std::uint64_t> ui_tick_count{0};
+    std::atomic<std::uint64_t> draw_count{0};
+    std::atomic<std::uint64_t> menu_js_count{0};
+    std::atomic<std::uint64_t> overlay_js_count{0};
+    std::atomic<int> menu_js_in_flight_metric{0};
+    std::atomic<int> overlay_js_in_flight_metric{0};
+    std::atomic<bool> stall_reported{false};
+    std::uint64_t last_debug_log_ms{0};
 
     control_server ipc;
     x11_hotkey_listener* x11_hotkeys{nullptr};
@@ -218,6 +256,11 @@ void finish_js_channel(overlay_state& state, web_js_channel& ch, void* source_ob
     if (ch.in_flight > 0) {
         --ch.in_flight;
     }
+    if (&ch == &state.menu_js) {
+        state.menu_js_in_flight_metric.store(ch.in_flight, std::memory_order_relaxed);
+    } else {
+        state.overlay_js_in_flight_metric.store(ch.in_flight, std::memory_order_relaxed);
+    }
     if (state.quitting.load() || !ch.view || source_obj != ch.view) {
         return;
     }
@@ -245,6 +288,8 @@ void pump_js_channel(overlay_state& state, web_js_channel& ch, GAsyncReadyCallba
         if (now - ch.last_dispatch < js_in_flight_watchdog) {
             return;
         }
+        std::fprintf(stderr, "Sladar overlay: %s WebKit JS evaluation timed out after 5 s; resetting queue\n",
+                     (&ch == &state.menu_js) ? "menu" : "overlay");
         ch.in_flight = 0;
     }
 
@@ -261,6 +306,13 @@ void pump_js_channel(overlay_state& state, web_js_channel& ch, GAsyncReadyCallba
 
     ++ch.in_flight;
     ch.last_dispatch = now;
+    if (&ch == &state.menu_js) {
+        state.menu_js_count.fetch_add(1, std::memory_order_relaxed);
+        state.menu_js_in_flight_metric.store(ch.in_flight, std::memory_order_relaxed);
+    } else {
+        state.overlay_js_count.fetch_add(1, std::memory_order_relaxed);
+        state.overlay_js_in_flight_metric.store(ch.in_flight, std::memory_order_relaxed);
+    }
     if (state.libs.webkit_web_view_evaluate_javascript && state.libs.webkit_web_view_evaluate_javascript_finish) {
         state.libs.webkit_web_view_evaluate_javascript(
             ch.view, script.c_str(), static_cast<std::ptrdiff_t>(script.size()), nullptr, nullptr, nullptr, done_cb,
@@ -293,18 +345,35 @@ bool is_menu_visible(const overlay_state& state) {
     return state.menu_window != nullptr && state.libs.gtk_widget_get_visible(state.menu_window) != 0;
 }
 
-void push_direct_state_to_menu(overlay_state& state) {
+bool is_menu_focused(const overlay_state& state) {
+    if (!is_menu_visible(state)) {
+        return false;
+    }
+    if (state.libs.gtk_window_is_active) {
+        return state.libs.gtk_window_is_active(state.menu_window) != 0;
+    }
+    return true;
+}
+
+void push_direct_state_to_menu(overlay_state& state, bool force = false) {
     if (!state.menu_view || state.quitting.load() || !is_direct_memory_mode(state) || !is_menu_visible(state)) {
         return;
     }
+    const bool focused = is_menu_focused(state);
+    // Avoid jittering fpsHz into menu DOM when the menu window is unfocused behind CS2.
+    const unsigned int reported_hz = focused ? state.direct_hz : 0U;
     const std::string payload = build_direct_menu_state_json(
-        state.direct_snapshot, state.render_cfg, state.selected_player_id, state.direct_hz, state.direct_status,
+        state.direct_snapshot, state.render_cfg, state.selected_player_id, reported_hz, state.direct_status,
         overlay_draw_width(state));
-    enqueue_js_state(state, state.menu_js, &on_menu_js_done, build_js_json_call("__sladarMenuState", payload));
     state.last_direct_menu_push = std::chrono::steady_clock::now();
     state.last_direct_source_mode = state.direct_snapshot.source;
     state.last_direct_diagnostic =
         state.direct_snapshot.diagnostic.empty() ? state.direct_status : state.direct_snapshot.diagnostic;
+    if (!force && payload == state.last_menu_payload) {
+        return;
+    }
+    state.last_menu_payload = payload;
+    enqueue_js_state(state, state.menu_js, &on_menu_js_done, build_js_json_call("__sladarMenuState", payload));
 }
 
 void push_direct_snapshot_to_overlay_view(overlay_state& state) {
@@ -319,6 +388,10 @@ void push_direct_snapshot_to_overlay_view(overlay_state& state) {
 }
 
 void poll_direct_snapshot_on_ui_thread(overlay_state& state) {
+    state.last_ui_heartbeat_ms.store(steady_ms_now(), std::memory_order_relaxed);
+    state.stall_reported.store(false, std::memory_order_relaxed);
+    state.ui_tick_count.fetch_add(1, std::memory_order_relaxed);
+
     if (state.quitting.load() || !is_direct_memory_mode(state)) {
         return;
     }
@@ -332,22 +405,43 @@ void poll_direct_snapshot_on_ui_thread(overlay_state& state) {
     const auto now = std::chrono::steady_clock::now();
     if (use_native_cairo_boxes(state)) {
         if (state.overlay_window) {
-            state.libs.gtk_widget_queue_draw(state.overlay_window);
+            bool visual_changed = state.need_full_cairo_redraw ||
+                                  state.direct_snapshot.source != state.last_drawn_snapshot.source;
+            if (!visual_changed) {
+                const double w = overlay_draw_width(state);
+                const double h = overlay_draw_height(state);
+                std::array<projected_enemy_box, 64> prev_boxes{};
+                std::array<projected_enemy_box, 64> curr_boxes{};
+                const std::size_t prev_n = compute_enemy_boxes_into(
+                    state.last_drawn_snapshot, state.render_cfg, w, h, prev_boxes.data(), prev_boxes.size());
+                const std::size_t curr_n = compute_enemy_boxes_into(
+                    state.direct_snapshot, state.render_cfg, w, h, curr_boxes.data(), curr_boxes.size());
+                visual_changed = !enemy_boxes_visually_equal(prev_boxes.data(), prev_n, curr_boxes.data(), curr_n,
+                                                             state.last_drawn_selected_id, state.selected_player_id);
+            }
+            if (visual_changed) {
+                state.need_full_cairo_redraw = false;
+                state.last_drawn_snapshot = state.direct_snapshot;
+                state.last_drawn_selected_id = state.selected_player_id;
+                state.libs.gtk_widget_queue_draw(state.overlay_window);
+            }
         }
     } else {
         const bool mode_changed = state.direct_snapshot.source != state.last_direct_source_mode;
-        if (mode_changed || (now - state.last_direct_web_push) >= std::chrono::milliseconds{33}) {
+        if (mode_changed || (now - state.last_direct_web_push) >= std::chrono::milliseconds{40}) {
             push_direct_snapshot_to_overlay_view(state);
         }
     }
 
     if (is_menu_visible(state)) {
+        const bool focused = is_menu_focused(state);
+        const auto min_interval = focused ? std::chrono::milliseconds{500} : std::chrono::milliseconds{2000};
         const std::string& diag =
             state.direct_snapshot.diagnostic.empty() ? state.direct_status : state.direct_snapshot.diagnostic;
         const bool status_changed =
             state.direct_snapshot.source != state.last_direct_source_mode || diag != state.last_direct_diagnostic;
-        if (status_changed || (now - state.last_direct_menu_push) >= std::chrono::milliseconds{250}) {
-            push_direct_state_to_menu(state);
+        if (status_changed || (now - state.last_direct_menu_push) >= min_interval) {
+            push_direct_state_to_menu(state, status_changed);
         }
     }
 }
@@ -360,6 +454,7 @@ int on_overlay_tick(void*, void*, void* user_data) {
         }
         return 0;
     }
+    state->last_tick_at = std::chrono::steady_clock::now();
     poll_direct_snapshot_on_ui_thread(*state);
     return 1;
 }
@@ -372,7 +467,11 @@ int on_direct_poll_timeout(void* user_data) {
         }
         return 0;
     }
-    poll_direct_snapshot_on_ui_thread(*state);
+    // Only poll from the fallback timer if GdkFrameClock ticks have paused (>= 150 ms).
+    if (state->direct_tick_id == 0 ||
+        (std::chrono::steady_clock::now() - state->last_tick_at) >= std::chrono::milliseconds{150}) {
+        poll_direct_snapshot_on_ui_thread(*state);
+    }
     return 1;
 }
 
@@ -568,7 +667,7 @@ void set_menu_visible(overlay_state& state, bool visible) {
         state.libs.gtk_widget_show_all(state.menu_window);
         state.libs.gtk_window_present(state.menu_window);
         if (is_direct_memory_mode(state)) {
-            push_direct_state_to_menu(state);
+            push_direct_state_to_menu(state, true);
         } else {
             push_action_to_overlay(state, "{\"type\":\"ping\"}");
         }
@@ -686,6 +785,60 @@ void apply_monitor_resolution(overlay_state& state) {
     }
 }
 
+void on_overlay_title_notify(void* web_view, void*, void* user_data);
+int on_overlay_load_failed(void* web_view, int, const char* failing_uri, const GError* error, void* user_data);
+void on_overlay_load_changed(void* web_view, int load_event, void* user_data);
+void on_overlay_web_process_terminated(void*, int reason, void* user_data);
+int on_context_menu(void*, void*, void*, void*, void*);
+void* on_create_view(void*, void*, void*);
+
+// Lazily creates overlay_view only when Web mode, 2D Radar, or Hosting actually needs a WebView.
+// In standalone Direct Memory + Enemy Boxes mode, overlay_window stays a pure GTK3/Cairo window.
+void ensure_overlay_view(overlay_state& state) {
+    if (state.overlay_view || !state.overlay_window || state.quitting.load()) {
+        return;
+    }
+    const runtime_libs& libs = state.libs;
+    void* overlay_mgr = libs.webkit_user_content_manager_new();
+    void* overlay_css = libs.webkit_user_style_sheet_new(overlay_view_stylesheet, webkit_inject_top_frame,
+                                                         webkit_style_level_user, nullptr, nullptr);
+    libs.webkit_user_content_manager_add_style_sheet(overlay_mgr, overlay_css);
+    libs.webkit_user_style_sheet_unref(overlay_css);
+
+    const std::string overlay_js = build_overlay_init_script(state.config_json);
+    void* overlay_script = libs.webkit_user_script_new(overlay_js.c_str(), webkit_inject_top_frame,
+                                                       webkit_script_at_document_start, nullptr, nullptr);
+    libs.webkit_user_content_manager_add_script(overlay_mgr, overlay_script);
+    libs.webkit_user_script_unref(overlay_script);
+
+    void* overlay_view = libs.webkit_web_view_new_with_user_content_manager(overlay_mgr);
+    libs.g_object_unref(overlay_mgr);
+    state.overlay_view = overlay_view;
+    state.overlay_js.view = overlay_view;
+    state.overlay_view_hidden = false;
+    configure_low_resource_webkit_view(libs, overlay_view);
+
+    const GdkRGBA transparent{0.0, 0.0, 0.0, 0.0};
+    libs.webkit_web_view_set_background_color(overlay_view, &transparent);
+
+    connect_signal(libs, overlay_view, "notify::title", &on_overlay_title_notify, &state);
+    connect_signal(libs, overlay_view, "load-failed", &on_overlay_load_failed, &state);
+    connect_signal(libs, overlay_view, "load-changed", &on_overlay_load_changed, &state);
+    connect_signal(libs, overlay_view, "web-process-terminated", &on_overlay_web_process_terminated, &state);
+    connect_signal(libs, overlay_view, "context-menu", &on_context_menu, &state);
+    connect_signal(libs, overlay_view, "create", &on_create_view, &state);
+
+    libs.gtk_container_add(state.overlay_window, overlay_view);
+    if (use_native_cairo_boxes(state)) {
+        libs.gtk_widget_hide(overlay_view);
+        state.overlay_view_hidden = true;
+    } else {
+        libs.gtk_widget_show(overlay_view);
+        state.overlay_view_hidden = false;
+    }
+    apply_overlay_click_through(state, true);
+}
+
 void sync_data_source_and_render_mode(overlay_state& state, bool force_menu_refresh = false) {
     if (state.quitting.load()) {
         return;
@@ -693,7 +846,7 @@ void sync_data_source_and_render_mode(overlay_state& state, bool force_menu_refr
     const bool want_direct = is_direct_memory_mode(state);
     const bool want_cairo = use_native_cairo_boxes(state);
     const bool was_running = state.direct_runner.is_running();
-    const bool was_hidden = state.overlay_view_hidden;
+    const bool was_hidden = state.overlay_view_hidden || !state.overlay_view;
 
     if (want_direct) {
         state.direct_runner.start(nullptr, nullptr, state.render_cfg.poll_ms, state.render_cfg.boxes);
@@ -702,6 +855,7 @@ void sync_data_source_and_render_mode(overlay_state& state, bool force_menu_refr
         stop_direct_ui_pump(state);
         state.direct_runner.stop();
         state.direct_snapshot = radar_snapshot{};
+        state.last_drawn_snapshot = radar_snapshot{};
         state.direct_status.clear();
         state.direct_hz = 0;
         state.last_direct_version = 0;
@@ -711,8 +865,14 @@ void sync_data_source_and_render_mode(overlay_state& state, bool force_menu_refr
 
     if (want_cairo) {
         cancel_source(state, state.retry_source_id);
-        state.overlay_js.pending_state_js.clear();
+        state.overlay_js.clear_pending();
+        state.need_full_cairo_redraw = true;
         if (state.overlay_view && !state.overlay_view_hidden) {
+            // Unload the hidden WebView to about:blank so its SSE stream, timers, and 2D canvas free immediately.
+            state.libs.webkit_web_view_load_html(state.overlay_view, "", "about:blank");
+            state.overlay_load_started = false;
+            state.overlay_loaded_once = false;
+            state.showing_waiting_page = false;
             state.libs.gtk_widget_hide(state.overlay_view);
             state.overlay_view_hidden = true;
             if (!state.fullscreen) {
@@ -724,6 +884,7 @@ void sync_data_source_and_render_mode(overlay_state& state, bool force_menu_refr
             state.libs.gtk_widget_queue_draw(state.overlay_window);
         }
     } else {
+        ensure_overlay_view(state);
         if (state.overlay_view && state.overlay_view_hidden) {
             state.libs.gtk_widget_show(state.overlay_view);
             state.overlay_view_hidden = false;
@@ -747,7 +908,7 @@ void sync_data_source_and_render_mode(overlay_state& state, bool force_menu_refr
             state.direct_runner.latest(state.direct_snapshot, state.direct_status, state.direct_hz);
         }
         if (mode_transitioned || force_menu_refresh) {
-            push_direct_state_to_menu(state);
+            push_direct_state_to_menu(state, true);
         }
         if (!want_cairo && mode_transitioned) {
             push_direct_snapshot_to_overlay_view(state);
@@ -808,6 +969,7 @@ int on_overlay_draw(void* widget, void* cr, void* user_data) {
     state->libs.cairo_restore(cr);
 
     if (use_native_cairo_boxes(*state)) {
+        const_cast<overlay_state*>(state)->draw_count.fetch_add(1, std::memory_order_relaxed);
         double width = overlay_draw_width(*state);
         double height = overlay_draw_height(*state);
         if (widget && state->libs.gtk_widget_get_allocated_width && state->libs.gtk_widget_get_allocated_height) {
@@ -839,6 +1001,7 @@ void on_monitors_or_size_changed(void*, void* user_data) {
     }
     std::string ignored_error;
     if (resolve_monitor(*state, ignored_error)) {
+        state->need_full_cairo_redraw = true;
         apply_monitor_resolution(*state);
         apply_overlay_click_through(*state, true);
     }
@@ -847,6 +1010,7 @@ void on_monitors_or_size_changed(void*, void* user_data) {
 void on_overlay_size_allocate(void*, void*, void* user_data) {
     auto* state = static_cast<overlay_state*>(user_data);
     if (state && !state->quitting.load()) {
+        state->need_full_cairo_redraw = true;
         apply_overlay_click_through(*state);
     }
 }
@@ -870,6 +1034,17 @@ void on_any_window_destroy(void* widget, void* user_data) {
     if (auto* state = static_cast<overlay_state*>(user_data)) {
         request_shutdown(*state, widget);
     }
+}
+
+int on_menu_focus_in(void*, void*, void* user_data) {
+    if (auto* state = static_cast<overlay_state*>(user_data); state && !state->quitting.load()) {
+        if (is_direct_memory_mode(*state)) {
+            push_direct_state_to_menu(*state, true);
+        } else {
+            push_action_to_overlay(*state, "{\"type\":\"ping\"}");
+        }
+    }
+    return 0;
 }
 
 void on_menu_title_notify(void* web_view, void*, void* user_data) {
@@ -900,17 +1075,20 @@ void on_menu_title_notify(void* web_view, void*, void* user_data) {
         if (looks_like_json_object(message->payload)) {
             if (parse_select_player_action(message->payload, state->selected_player_id)) {
                 if (use_native_cairo_boxes(*state) && state->overlay_window) {
+                    state->need_full_cairo_redraw = true;
                     state->libs.gtk_widget_queue_draw(state->overlay_window);
                 }
                 if (is_direct_memory_mode(*state)) {
-                    push_direct_state_to_menu(*state);
+                    push_direct_state_to_menu(*state, true);
                 }
             } else if (message->payload.find("\"ping\"") != std::string::npos && is_direct_memory_mode(*state)) {
-                push_direct_state_to_menu(*state);
-            } else if (message->payload.find("\"hosting-req\"") != std::string::npos && state->overlay_view &&
-                       !state->overlay_load_started) {
-                state->overlay_load_started = true;
-                state->libs.webkit_web_view_load_uri(state->overlay_view, state->options.url.c_str());
+                push_direct_state_to_menu(*state, true);
+            } else if (message->payload.find("\"hosting-req\"") != std::string::npos) {
+                ensure_overlay_view(*state);
+                if (state->overlay_view && !state->overlay_load_started) {
+                    state->overlay_load_started = true;
+                    state->libs.webkit_web_view_load_uri(state->overlay_view, state->options.url.c_str());
+                }
             }
             push_action_to_overlay(*state, message->payload);
         }
@@ -942,6 +1120,15 @@ void on_overlay_title_notify(void* web_view, void*, void* user_data) {
         if (is_direct_memory_mode(*state) || !is_menu_visible(*state)) {
             return;
         }
+        if (!is_menu_focused(*state) &&
+            (std::chrono::steady_clock::now() - state->last_direct_menu_push) < std::chrono::milliseconds{2000}) {
+            return;
+        }
+        if (message->payload == state->last_menu_payload) {
+            return;
+        }
+        state->last_menu_payload = message->payload;
+        state->last_direct_menu_push = std::chrono::steady_clock::now();
         enqueue_js_state(*state, state->menu_js, &on_menu_js_done,
                          build_js_json_call("__sladarMenuState", message->payload));
     } else if (message->kind == "HOSTING_RES") {
@@ -1185,6 +1372,13 @@ int main(int argc, char** argv) {
         apply_cli_source_overrides(state.config_json, state.options.source_override, state.options.poll_ms_override);
     state.render_cfg = parse_overlay_render_config(state.config_json);
 
+    // Disable WebKit2GTK DMA-BUF & GPU compositing BEFORE dlopen/gtk_init on both Wayland and X11
+    // to prevent well-known NVIDIA/Mesa swapchain and explicit-sync freezes after a few minutes.
+    // Callers can still override any of these explicitly in their environment (overwrite = 0).
+    setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", 0);
+    setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1", 0);
+    setenv("__NV_DISABLE_EXPLICIT_SYNC", "1", 0);
+
     // Preload optional Wayland layer-shell BEFORE GTK/GDK/libwayland-client so its proxy shim attaches.
     state.libs.preload_optional_backends(state.options.backend);
     if (state.libs.XInitThreads) {
@@ -1232,7 +1426,6 @@ int main(int argc, char** argv) {
         }
     } else if (is_x11) {
         state.backend = active_backend::x11;
-        setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", 0);
         state.libs.resolve_x11();
     } else {
         std::fprintf(stderr, "Sladar overlay: unsupported GDK display backend (Wayland or X11 required)\n");
@@ -1291,35 +1484,12 @@ int main(int argc, char** argv) {
 
     configure_webkit_context(libs, state.options.memory_limit_mb);
 
-    void* overlay_mgr = libs.webkit_user_content_manager_new();
-    void* overlay_css = libs.webkit_user_style_sheet_new(overlay_view_stylesheet, webkit_inject_top_frame,
-                                                         webkit_style_level_user, nullptr, nullptr);
-    libs.webkit_user_content_manager_add_style_sheet(overlay_mgr, overlay_css);
-    libs.webkit_user_style_sheet_unref(overlay_css);
+    // Create overlay_view immediately only when starting in Web or 2D Radar mode;
+    // in Direct Memory + Enemy Boxes mode, overlay_window stays a pure GTK3 + Cairo window.
+    if (!use_native_cairo_boxes(state)) {
+        ensure_overlay_view(state);
+    }
 
-    const std::string overlay_js = build_overlay_init_script(state.config_json);
-    void* overlay_script = libs.webkit_user_script_new(overlay_js.c_str(), webkit_inject_top_frame,
-                                                       webkit_script_at_document_start, nullptr, nullptr);
-    libs.webkit_user_content_manager_add_script(overlay_mgr, overlay_script);
-    libs.webkit_user_script_unref(overlay_script);
-
-    void* overlay_view = libs.webkit_web_view_new_with_user_content_manager(overlay_mgr);
-    libs.g_object_unref(overlay_mgr);
-    state.overlay_view = overlay_view;
-    state.overlay_js.view = overlay_view;
-    configure_low_resource_webkit_view(libs, overlay_view);
-
-    const GdkRGBA transparent{0.0, 0.0, 0.0, 0.0};
-    libs.webkit_web_view_set_background_color(overlay_view, &transparent);
-
-    connect_signal(libs, overlay_view, "notify::title", &on_overlay_title_notify, &state);
-    connect_signal(libs, overlay_view, "load-failed", &on_overlay_load_failed, &state);
-    connect_signal(libs, overlay_view, "load-changed", &on_overlay_load_changed, &state);
-    connect_signal(libs, overlay_view, "web-process-terminated", &on_overlay_web_process_terminated, &state);
-    connect_signal(libs, overlay_view, "context-menu", &on_context_menu, &state);
-    connect_signal(libs, overlay_view, "create", &on_create_view, &state);
-
-    libs.gtk_container_add(overlay_win, overlay_view);
     libs.gtk_widget_realize(overlay_win);
 
     if (state.backend == active_backend::x11) {
@@ -1362,6 +1532,7 @@ int main(int argc, char** argv) {
     libs.gtk_window_set_resizable(menu_win, 1);
     libs.gtk_window_set_default_size(menu_win, default_menu_width, default_menu_height);
     libs.gtk_window_resize(menu_win, default_menu_width, default_menu_height);
+    connect_signal(libs, menu_win, "focus-in-event", &on_menu_focus_in, &state);
     connect_signal(libs, menu_win, "destroy", &on_any_window_destroy, &state);
 
     void* menu_mgr = libs.webkit_user_content_manager_new();
@@ -1387,6 +1558,33 @@ int main(int argc, char** argv) {
         libs.gtk_widget_show_all(menu_win);
         libs.gtk_window_present(menu_win);
     }
+
+    state.last_ui_heartbeat_ms.store(steady_ms_now(), std::memory_order_relaxed);
+    state.direct_runner.set_heartbeat([&state](unsigned int cap_hz, std::uint64_t seq) {
+        if (state.quitting.load()) {
+            return;
+        }
+        const std::uint64_t now_ms = steady_ms_now();
+        const std::uint64_t last_ui = state.last_ui_heartbeat_ms.load(std::memory_order_relaxed);
+        const std::uint64_t ui_age_ms = now_ms >= last_ui ? (now_ms - last_ui) : 0;
+        const bool stalled = ui_age_ms >= 3500;
+        const bool want_debug = state.options.debug_telemetry && (now_ms - state.last_debug_log_ms >= 6000);
+        if ((stalled && !state.stall_reported.exchange(true)) || want_debug) {
+            state.last_debug_log_ms = now_ms;
+            const unsigned long rss_mb = read_self_rss_mb();
+            std::fprintf(stderr,
+                         "Sladar overlay %s: cap=%uHz seq=%llu ui_age=%llums ticks=%llu draws=%llu "
+                         "menu_js=%llu(in_flight=%d) overlay_js=%llu(in_flight=%d) rss=%luMB\n",
+                         stalled ? "WARNING [UI STALL]" : "[debug]", cap_hz, static_cast<unsigned long long>(seq),
+                         static_cast<unsigned long long>(ui_age_ms),
+                         static_cast<unsigned long long>(state.ui_tick_count.load(std::memory_order_relaxed)),
+                         static_cast<unsigned long long>(state.draw_count.load(std::memory_order_relaxed)),
+                         static_cast<unsigned long long>(state.menu_js_count.load(std::memory_order_relaxed)),
+                         state.menu_js_in_flight_metric.load(std::memory_order_relaxed),
+                         static_cast<unsigned long long>(state.overlay_js_count.load(std::memory_order_relaxed)),
+                         state.overlay_js_in_flight_metric.load(std::memory_order_relaxed), rss_mb);
+        }
+    });
 
     sync_data_source_and_render_mode(state, true);
 
